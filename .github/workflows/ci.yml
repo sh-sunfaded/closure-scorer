@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      full:
+        description: "フルプロトコル(反復800の正本比較と性能計測)も走らせる"
+        type: boolean
+        default: true
 
 env:
   # 黄金検収の相手(正本)の固定。(SPEC)第4節の仕様作成時点の(tip)。
@@ -42,3 +47,45 @@ jobs:
         run: .venv/bin/python -m unittest discover -s tests -v
       - name: 文言検査(kensa)
         run: python3 scripts/kensa.py
+      - name: 性能ゲート(部品スコア評価で10倍以上)
+        env:
+          NICHIKA_PATH: ${{ github.workspace }}/../nichika
+        run: .venv/bin/python scripts/bench.py --calls 10 --component-only --gate 10
+
+  # フルプロトコル(反復800)の正本比較と性能計測。(SPEC)第5節の割り切りにより手動実行のみ。
+  full:
+    if: github.event_name == 'workflow_dispatch' && inputs.full
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 正本(nichika)を隣に(clone)する((import)のみ。変更しない)
+        run: |
+          git clone https://github.com/sh-sunfaded/nichika.git ../nichika
+          git -C ../nichika checkout "$NICHIKA_REV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ビルド(編集可能モード)
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip setuptools wheel
+          .venv/bin/python -m pip install -e .
+      - name: 本丸黄金(予備実測の再現・黄金値)
+        env:
+          NICHIKA_PATH: ${{ github.workspace }}/../nichika
+        run: .venv/bin/python scripts/golden_preflight.py --json /tmp/preflight.json
+      - name: フルプロトコルの正本比較(反復800)
+        env:
+          NICHIKA_PATH: ${{ github.workspace }}/../nichika
+          NICHIKA_SCORER_FULL: "1"
+        run: .venv/bin/python -m unittest tests.test_harness_golden -v
+      - name: 性能計測(部品の評価50回と駆動800反復)
+        env:
+          NICHIKA_PATH: ${{ github.workspace }}/../nichika
+        run: .venv/bin/python scripts/bench.py --json /tmp/bench.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            /tmp/preflight.json
+            /tmp/bench.json
