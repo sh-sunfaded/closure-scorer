@@ -1,11 +1,16 @@
 """(nichika-scorer)の公開面。(SPEC)第2節・第5節。
 
-(L0)代数コアの素の関数をここに出す。上位の層((L1)ゲージ評価・(L2)アダプタ)は
-タスク(T2)以降で追加する。(numpy)は依存にしない。
+(L0)代数コアと(L1)ゲージ評価エンジンの素の関数をここに出す。上位の層((L2)アダプタ)は
+タスク(T4)以降で追加する。(numpy)は依存にしない。
 """
 from ._core import normalize, qconj, qdist, qinv, qmean, qmul, qnorm, sum_floats
+from .layers import RUNGS, identity_params, kappa_eval, n_params, rung_spec
 
 __all__ = [
+    "RUNGS",
+    "identity_params",
+    "kappa_eval",
+    "n_params",
     "normalize",
     "qconj",
     "qdist",
@@ -13,6 +18,7 @@ __all__ = [
     "qmean",
     "qmul",
     "qnorm",
+    "rung_spec",
     "sum_floats",
 ]
 

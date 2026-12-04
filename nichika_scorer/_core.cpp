@@ -4,6 +4,9 @@
 #include <Python.h>
 
 #include <math.h>
+#include <string.h>
+
+#include <vector>
 
 namespace {
 
@@ -56,7 +59,7 @@ int read_quat(PyObject *obj, double out[4], const char *what) {
     Py_ssize_t n = PySequence_Fast_GET_SIZE(seq);
     if (n != 4) {
         Py_DECREF(seq);
-        PyErr_Format(PyExc_TypeError, "%s: 長さ4の四元数が必要(受領 %zd)", what, n);
+        PyErr_Format(PyExc_TypeError, "%s: a quaternion of length 4 is required (got %zd)", what, n);
         return 0;
     }
     PyObject **items = PySequence_Fast_ITEMS(seq);
@@ -121,7 +124,7 @@ inline double quat_dist(const double a[4], const double b[4]) {
 int quat_normalize(double q[4]) {
     double n = quat_norm(q);
     if (n < ZERO_NORM_FLOOR) {
-        PyErr_SetString(PyExc_ValueError, "零四元数は正規化できない");
+        PyErr_SetString(PyExc_ValueError, "zero quaternion cannot be normalized");
         return 0;
     }
     q[0] = q[0] / n;
@@ -248,7 +251,7 @@ PyObject *py_qmean(PyObject *, PyObject *args) {
     }
     Py_DECREF(seq);
     if (count == 0) {
-        PyErr_SetString(PyExc_ValueError, "空集合の平均は定義されない");
+        PyErr_SetString(PyExc_ValueError, "the mean of an empty set is undefined");
         return nullptr;
     }
     if (!quat_normalize(s)) {
@@ -286,6 +289,249 @@ PyObject *py_sum_floats(PyObject *, PyObject *args) {
     return PyFloat_FromDouble(s.value());
 }
 
+// ---- (L1) ゲージ写像(kappa) ----
+
+const int MAX_LAYER_UNITS = 32;
+
+// 隠れ(unit)は(w, c, v)の(3x4)成分((rungs._hidden_units)の並び)。
+struct Unit {
+    double w[4];
+    double c[4];
+    double v[4];
+};
+
+enum GaugeForm { FORM_AFFINE = 0, FORM_HIDDEN = 1 };
+
+struct Gauge {
+    int form;
+    double A[4][4];
+    double b[4];
+    int n_layers;
+    int layer_h[2];
+    Unit units[2][MAX_LAYER_UNITS];
+};
+
+// 層1件の適用((rungs._apply_layer)の字面どおり)。成功で1、零ノルムで0((ValueError))。
+int apply_units(const Unit *units, int h, const double u[4], double out[4]) {
+    double s0 = 0.0;
+    double s1 = 0.0;
+    double s2 = 0.0;
+    double s3 = 0.0;
+    for (int j = 0; j < h; ++j) {
+        double t[4];
+        quat_mul(units[j].w, u, t);
+        double r0 = t[0] + units[j].c[0];
+        double r1 = t[1] + units[j].c[1];
+        double r2 = t[2] + units[j].c[2];
+        double r3 = t[3] + units[j].c[3];
+        // (ReLU)のクランプは正本の比較のまま((fmax)は使わない。(-0.0)は素通し)。
+        if (r0 < 0.0) {
+            r0 = 0.0;
+        }
+        if (r1 < 0.0) {
+            r1 = 0.0;
+        }
+        if (r2 < 0.0) {
+            r2 = 0.0;
+        }
+        if (r3 < 0.0) {
+            r3 = 0.0;
+        }
+        const double r[4] = {r0, r1, r2, r3};
+        double q[4];
+        quat_mul(units[j].v, r, q);
+        s0 += q[0];
+        s1 += q[1];
+        s2 += q[2];
+        s3 += q[3];
+    }
+    double s[4] = {s0, s1, s2, s3};
+    if (!quat_normalize(s)) {
+        return 0;
+    }
+    out[0] = s[0];
+    out[1] = s[1];
+    out[2] = s[2];
+    out[3] = s[3];
+    return 1;
+}
+
+// ゲージ写像の適用。成功で1、零ノルムで0((ValueError))。
+int gauge_apply(const Gauge *g, const double u[4], double out[4]) {
+    if (g->form == FORM_AFFINE) {
+        for (int i = 0; i < 4; ++i) {
+            out[i] = g->A[i][0] * u[0] + g->A[i][1] * u[1] + g->A[i][2] * u[2] + g->A[i][3] * u[3] + g->b[i];
+        }
+        return quat_normalize(out);
+    }
+    double cur[4] = {u[0], u[1], u[2], u[3]};
+    for (int li = 0; li < g->n_layers; ++li) {
+        double next[4];
+        if (!apply_units(g->units[li], g->layer_h[li], cur, next)) {
+            return 0;
+        }
+        cur[0] = next[0];
+        cur[1] = next[1];
+        cur[2] = next[2];
+        cur[3] = next[3];
+    }
+    out[0] = cur[0];
+    out[1] = cur[1];
+    out[2] = cur[2];
+    out[3] = cur[3];
+    return 1;
+}
+
+// パラメータからゲージ写像を組む。成功で1、形状の不一致で0((ValueError))。
+int gauge_build(Gauge *g, int form, const int *layer_h, int n_layers, const double *params, Py_ssize_t n_params) {
+    g->form = form;
+    g->n_layers = 0;
+    if (form == FORM_AFFINE) {
+        if (layer_h != nullptr || n_layers != 0 || n_params != 20) {
+            PyErr_Format(PyExc_ValueError, "affine gauge: invalid number of parameters (%zd, expected 20)", n_params);
+            return 0;
+        }
+        for (int i = 0; i < 4; ++i) {
+            for (int j = 0; j < 4; ++j) {
+                g->A[i][j] = params[4 * i + j];
+            }
+        }
+        for (int i = 0; i < 4; ++i) {
+            g->b[i] = params[16 + i];
+        }
+        return 1;
+    }
+    if (form != FORM_HIDDEN) {
+        PyErr_SetString(PyExc_ValueError, "unknown gauge form");
+        return 0;
+    }
+    Py_ssize_t need = 0;
+    for (int li = 0; li < n_layers; ++li) {
+        if (layer_h[li] < 1 || layer_h[li] > MAX_LAYER_UNITS) {
+            PyErr_Format(PyExc_ValueError, "hidden gauge: layer width out of range (%d)", layer_h[li]);
+            return 0;
+        }
+        need += 12 * static_cast<Py_ssize_t>(layer_h[li]);
+    }
+    if (need != n_params) {
+        PyErr_Format(PyExc_ValueError, "hidden gauge: invalid number of parameters (%zd, expected %zd)", n_params, need);
+        return 0;
+    }
+    g->n_layers = n_layers;
+    Py_ssize_t base = 0;
+    for (int li = 0; li < n_layers; ++li) {
+        int h = layer_h[li];
+        g->layer_h[li] = h;
+        for (int j = 0; j < h; ++j) {
+            Unit *un = &g->units[li][j];
+            const double *p = params + base + 12 * j;
+            for (int k = 0; k < 4; ++k) {
+                un->w[k] = p[k];
+                un->c[k] = p[4 + k];
+                un->v[k] = p[8 + k];
+            }
+        }
+        base += 12 * static_cast<Py_ssize_t>(h);
+    }
+    return 1;
+}
+
+// 様式の文字列を解釈する。未知は(ValueError)。
+int parse_form(const char *form) {
+    if (strcmp(form, "affine") == 0) {
+        return FORM_AFFINE;
+    }
+    if (strcmp(form, "hidden") == 0) {
+        return FORM_HIDDEN;
+    }
+    PyErr_Format(PyExc_ValueError, "unknown gauge form: %s", form);
+    return -1;
+}
+
+// 層幅の並びを読む。成功で1。
+int parse_layers(PyObject *olayers, int layer_h[2], int *n_layers) {
+    PyObject *seq = PySequence_Fast(olayers, "層幅の並びが必要");
+    if (seq == nullptr) {
+        return 0;
+    }
+    Py_ssize_t n = PySequence_Fast_GET_SIZE(seq);
+    if (n > 2) {
+        Py_DECREF(seq);
+        PyErr_Format(PyExc_ValueError, "too many layers (%zd, at most 2)", n);
+        return 0;
+    }
+    PyObject **items = PySequence_Fast_ITEMS(seq);
+    for (Py_ssize_t i = 0; i < n; ++i) {
+        long v = PyLong_AsLong(items[i]);
+        if (v == -1 && PyErr_Occurred() != nullptr) {
+            Py_DECREF(seq);
+            return 0;
+        }
+        layer_h[i] = static_cast<int>(v);
+    }
+    Py_DECREF(seq);
+    *n_layers = static_cast<int>(n);
+    return 1;
+}
+
+// 数の並びを読む((std::vector)に展開)。
+int parse_doubles(PyObject *oobj, std::vector<double> &out, const char *what) {
+    PyObject *seq = PySequence_Fast(oobj, what);
+    if (seq == nullptr) {
+        return 0;
+    }
+    Py_ssize_t n = PySequence_Fast_GET_SIZE(seq);
+    out.resize(static_cast<size_t>(n));
+    PyObject **items = PySequence_Fast_ITEMS(seq);
+    for (Py_ssize_t i = 0; i < n; ++i) {
+        double v = PyFloat_AsDouble(items[i]);
+        if (v == -1.0 && PyErr_Occurred() != nullptr) {
+            Py_DECREF(seq);
+            return 0;
+        }
+        out[static_cast<size_t>(i)] = v;
+    }
+    Py_DECREF(seq);
+    return 1;
+}
+
+PyObject *py_kappa_eval(PyObject *, PyObject *args) {
+    const char *form;
+    PyObject *olayers;
+    PyObject *oparams;
+    PyObject *ou;
+    if (!PyArg_ParseTuple(args, "sOOO:kappa_eval", &form, &olayers, &oparams, &ou)) {
+        return nullptr;
+    }
+    int form_id = parse_form(form);
+    if (form_id < 0) {
+        return nullptr;
+    }
+    int layer_h[2] = {0, 0};
+    int n_layers = 0;
+    if (!parse_layers(olayers, layer_h, &n_layers)) {
+        return nullptr;
+    }
+    std::vector<double> params;
+    if (!parse_doubles(oparams, params, "kappa_eval: パラメータの並びが必要")) {
+        return nullptr;
+    }
+    double u[4];
+    if (!read_quat(ou, u, "kappa_eval: u")) {
+        return nullptr;
+    }
+    Gauge g;
+    if (!gauge_build(&g, form_id, form_id == FORM_AFFINE ? nullptr : layer_h, form_id == FORM_AFFINE ? 0 : n_layers,
+                     params.data(), static_cast<Py_ssize_t>(params.size()))) {
+        return nullptr;
+    }
+    double out[4];
+    if (!gauge_apply(&g, u, out)) {
+        return nullptr;
+    }
+    return quat_to_tuple(out);
+}
+
 PyMethodDef module_methods[] = {
     {"qmul", py_qmul, METH_VARARGS, "(quat.qmul)の(bit)同一実装。"},
     {"qconj", py_qconj, METH_VARARGS, "(quat.qconj)の(bit)同一実装。"},
@@ -295,6 +541,7 @@ PyMethodDef module_methods[] = {
     {"normalize", py_normalize, METH_VARARGS, "(quat.normalize)の(bit)同一実装。"},
     {"qmean", py_qmean, METH_VARARGS, "(quat.qmean)の(bit)同一実装。"},
     {"sum_floats", py_sum_floats, METH_VARARGS, "(sum)の浮動小数の畳み込みの(bit)同一実装。"},
+    {"kappa_eval", py_kappa_eval, METH_VARARGS, "ゲージ写像(kappa)の評価((L1)・(bit)同一)。"},
     {nullptr, nullptr, 0, nullptr},
 };
 
