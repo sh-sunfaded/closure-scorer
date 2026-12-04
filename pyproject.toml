@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nichika-scorer"
+version = "0.1.0"
+description = "(bit)同一のゲージ評価器。焼きなましのスコア計算を(C++)で置き換える。"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "sh-sunfaded" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C++",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: POSIX :: Linux",
+]
+# (numpy)は依存にしない((SPEC)第2節)。
+dependencies = []
+
+[tool.setuptools]
+packages = ["nichika_scorer"]

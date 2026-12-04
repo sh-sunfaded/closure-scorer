@@ -77,6 +77,7 @@ score, cons_max, ratio_min = scorer.score(params, best=None)
 契約: 同一入力・同一機械・同一タスクにおいて、(C++)スコア評価は(python)正本と最下位bitまで一致する。これを破る実装上の自由は認めない。
 
 - 演算: 全て(IEEE 754)の(double)。加減乗除は文で書いた順序を1つも並べ替えない。和の畳み込み(sum)は(python)の左結合(0から順に+=)をそのまま写す。
+- 訂正((T1)実装時・2026-12-04): 上項の「(sum)は左結合」は(CPython)3.12以降では成り立たない。3.12以降の(sum)は浮動小数に対して(Neumaier)の補償和(改良(Kahan-Babuska))を使う((cpython)の(Python/bltinmodule.c)の(CompensatedSum)が正本)。(quat.qnorm)・(quat.qinv)・(rungs.identity_distance)の和はこの意味論で写し、3.12未満の実行系では左結合として版で分岐する。明示の(+=)で書かれた和((qmean)の蓄積、(rungs._score_parts)の(cons_max)・(ratio_min))は左結合のまま。
 - 禁止: (FMA)の合同((a*b+c)の融合。コンパイラに(-ffp-contract=off)を明示する)、(-ffast-math)・(-Ofast)・並べ替えを許す浮動小数オプション一式、(x87)の過剰精度(ターゲットは(x86-64)の(SSE2)以降で、これは自動的に満たされる)。
 - (sqrt)と(sin): (x86-64)では(sqrt)は(sqrtsd)命令に落ちて(python)の(math.sqrt)と同一。(sin)は(glibc)の(libm)を(python)も(C++)も呼ぶので同一機械では一致。クロスプラットフォームの(bit)同一は保証しない(検収は機械毎の黄金試験で行う。第7節)。
 - (ReLU)のクランプ: (python)は(if r < 0.0: r = 0.0)であり、(-0.0)は負でないのでそのまま通る。(C++)も同じ比較で写す((fmax)は使わない)。

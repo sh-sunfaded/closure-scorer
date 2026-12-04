@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # 黄金検収の相手(正本)の固定。(SPEC)第4節の仕様作成時点の(tip)。
+  NICHIKA_REV: ff942a19492c3cfee61d71e67c719411c858434d
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: 正本(nichika)を隣に(clone)する((import)のみ。変更しない)
+        run: |
+          git clone https://github.com/sh-sunfaded/nichika.git ../nichika
+          git -C ../nichika checkout "$NICHIKA_REV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: ビルド(編集可能モード)
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -e .
+      - name: ビルド旗の確認((bit)同一の前提)
+        run: |
+          .venv/bin/python setup.py build_ext --inplace 2>&1 | tee /tmp/build.log
+          grep -q -- "-O2" /tmp/build.log
+          grep -q -- "-ffp-contract=off" /tmp/build.log
+          if grep -q -- "-ffast-math\|-Ofast" /tmp/build.log; then exit 1; fi
+      - name: テスト(縮小プロトコル)
+        env:
+          NICHIKA_PATH: ${{ github.workspace }}/../nichika
+        run: .venv/bin/python -m unittest discover -s tests -v
+      - name: 文言検査(kensa)
+        run: python3 scripts/kensa.py
