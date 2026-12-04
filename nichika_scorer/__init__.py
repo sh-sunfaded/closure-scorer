@@ -3,11 +3,30 @@
 (L0)代数コアと(L1)ゲージ評価エンジンの素の関数をここに出す。上位の層((L2)アダプタ)は
 タスク(T4)以降で追加する。(numpy)は依存にしない。
 """
-from ._core import normalize, qconj, qdist, qinv, qmean, qmul, qnorm, sum_floats
+from ._core import (
+    calib_denom,
+    consistency_of,
+    identity_distance,
+    median,
+    nontriv_ratio,
+    normalize,
+    qconj,
+    qdist,
+    qinv,
+    qmean,
+    qmul,
+    qnorm,
+    sum_floats,
+)
 from .layers import RUNGS, identity_params, kappa_eval, n_params, rung_spec
 
 __all__ = [
     "RUNGS",
+    "calib_denom",
+    "consistency_of",
+    "identity_distance",
+    "median",
+    "nontriv_ratio",
     "identity_params",
     "kappa_eval",
     "n_params",

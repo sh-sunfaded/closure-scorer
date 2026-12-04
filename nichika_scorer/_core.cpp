@@ -6,6 +6,7 @@
 #include <math.h>
 #include <string.h>
 
+#include <algorithm>
 #include <vector>
 
 namespace {
@@ -532,6 +533,192 @@ PyObject *py_kappa_eval(PyObject *, PyObject *args) {
     return quat_to_tuple(out);
 }
 
+// ---- (L0)(L1) スコア部品(一貫性・較正比・中央値・恒等距離) ----
+
+const double EPS = 1e-9;
+const double UNIT_QUAT[4] = {1.0, 0.0, 0.0, 0.0};
+
+// (statistics.median)の意味論: 昇順ソートし、奇数個は中央、偶数個は中央2要素の((a+b)/2)。
+// (quickselect)は順序が変わるので使わない。
+double median_sorted(const double *v, Py_ssize_t n) {
+    if (n % 2 == 1) {
+        return v[n / 2];
+    }
+    Py_ssize_t i = n / 2;
+    return (v[i - 1] + v[i]) / 2.0;
+}
+
+// 四元数の並び(4成分の組)を平坦に読む。
+int read_quats_flat(PyObject *oobj, std::vector<double> &out, Py_ssize_t *n_out, const char *what) {
+    PyObject *seq = PySequence_Fast(oobj, what);
+    if (seq == nullptr) {
+        return 0;
+    }
+    Py_ssize_t n = PySequence_Fast_GET_SIZE(seq);
+    out.resize(static_cast<size_t>(4 * n));
+    PyObject **items = PySequence_Fast_ITEMS(seq);
+    for (Py_ssize_t i = 0; i < n; ++i) {
+        double q[4];
+        if (!read_quat(items[i], q, what)) {
+            Py_DECREF(seq);
+            return 0;
+        }
+        out[static_cast<size_t>(4 * i) + 0] = q[0];
+        out[static_cast<size_t>(4 * i) + 1] = q[1];
+        out[static_cast<size_t>(4 * i) + 2] = q[2];
+        out[static_cast<size_t>(4 * i) + 3] = q[3];
+    }
+    Py_DECREF(seq);
+    *n_out = n;
+    return 1;
+}
+
+// (qmean)の蓄積((+=)の左結合)と(normalize)。成功で1。
+int mean_of_quats(const double *flat, Py_ssize_t n, double out[4]) {
+    if (n == 0) {
+        PyErr_SetString(PyExc_ValueError, "the mean of an empty set is undefined");
+        return 0;
+    }
+    double s[4] = {0.0, 0.0, 0.0, 0.0};
+    for (Py_ssize_t i = 0; i < n; ++i) {
+        s[0] += flat[4 * i + 0];
+        s[1] += flat[4 * i + 1];
+        s[2] += flat[4 * i + 2];
+        s[3] += flat[4 * i + 3];
+    }
+    if (!quat_normalize(s)) {
+        return 0;
+    }
+    out[0] = s[0];
+    out[1] = s[1];
+    out[2] = s[2];
+    out[3] = s[3];
+    return 1;
+}
+
+// (capacity._consistency_of): (disp / (qdist(t, E) + EPS))。
+int consistency_of_flat(const double *flat, Py_ssize_t n, double *out) {
+    double t[4];
+    if (!mean_of_quats(flat, n, t)) {
+        return 0;
+    }
+    std::vector<double> dists(static_cast<size_t>(n));
+    for (Py_ssize_t i = 0; i < n; ++i) {
+        dists[static_cast<size_t>(i)] = quat_dist(flat + 4 * i, t);
+    }
+    std::sort(dists.begin(), dists.end());
+    double disp = median_sorted(dists.data(), n);
+    *out = disp / (quat_dist(t, UNIT_QUAT) + EPS);
+    return 1;
+}
+
+// (capacity._nontriv_ratio): (qdist(t, E) / (2.0*sin(theta/4.0) + EPS))。
+// 分母は掃引角ごとに1回だけ計算して使い回せる(値は毎回同一なので順序の影響を受けない)。
+double calib_denom(double theta) { return 2.0 * sin(theta / 4.0) + EPS; }
+
+int nontriv_ratio_of_flat(const double *flat, Py_ssize_t n, double theta, double *out) {
+    double t[4];
+    if (!mean_of_quats(flat, n, t)) {
+        return 0;
+    }
+    *out = quat_dist(t, UNIT_QUAT) / calib_denom(theta);
+    return 1;
+}
+
+// (rungs.identity_distance): sqrt(sum((p-q)*(p-q)))。和は(sum)の意味論。
+double identity_distance_flat(const double *params, const double *identity, Py_ssize_t n) {
+    FloatSum s;
+    double first = (params[0] - identity[0]) * (params[0] - identity[0]);
+    s.start(first);
+    for (Py_ssize_t i = 1; i < n; ++i) {
+        s.add((params[i] - identity[i]) * (params[i] - identity[i]));
+    }
+    return sqrt(s.value());
+}
+
+PyObject *py_median(PyObject *, PyObject *args) {
+    PyObject *oitems;
+    if (!PyArg_ParseTuple(args, "O:median", &oitems)) {
+        return nullptr;
+    }
+    std::vector<double> v;
+    if (!parse_doubles(oitems, v, "median: a sequence of numbers is required")) {
+        return nullptr;
+    }
+    if (v.empty()) {
+        PyErr_SetString(PyExc_ValueError, "median of an empty sequence");
+        return nullptr;
+    }
+    std::sort(v.begin(), v.end());
+    return PyFloat_FromDouble(median_sorted(v.data(), static_cast<Py_ssize_t>(v.size())));
+}
+
+PyObject *py_consistency_of(PyObject *, PyObject *args) {
+    PyObject *odeltas;
+    if (!PyArg_ParseTuple(args, "O:consistency_of", &odeltas)) {
+        return nullptr;
+    }
+    std::vector<double> flat;
+    Py_ssize_t n = 0;
+    if (!read_quats_flat(odeltas, flat, &n, "consistency_of: a sequence of quaternions is required")) {
+        return nullptr;
+    }
+    double out = 0.0;
+    if (!consistency_of_flat(flat.data(), n, &out)) {
+        return nullptr;
+    }
+    return PyFloat_FromDouble(out);
+}
+
+PyObject *py_nontriv_ratio(PyObject *, PyObject *args) {
+    PyObject *odeltas;
+    double theta;
+    if (!PyArg_ParseTuple(args, "Od:nontriv_ratio", &odeltas, &theta)) {
+        return nullptr;
+    }
+    std::vector<double> flat;
+    Py_ssize_t n = 0;
+    if (!read_quats_flat(odeltas, flat, &n, "nontriv_ratio: a sequence of quaternions is required")) {
+        return nullptr;
+    }
+    double out = 0.0;
+    if (!nontriv_ratio_of_flat(flat.data(), n, theta, &out)) {
+        return nullptr;
+    }
+    return PyFloat_FromDouble(out);
+}
+
+PyObject *py_calib_denom(PyObject *, PyObject *args) {
+    double theta;
+    if (!PyArg_ParseTuple(args, "d:calib_denom", &theta)) {
+        return nullptr;
+    }
+    return PyFloat_FromDouble(calib_denom(theta));
+}
+
+PyObject *py_identity_distance(PyObject *, PyObject *args) {
+    PyObject *oparams;
+    PyObject *oidentity;
+    if (!PyArg_ParseTuple(args, "OO:identity_distance", &oparams, &oidentity)) {
+        return nullptr;
+    }
+    std::vector<double> params;
+    std::vector<double> identity;
+    if (!parse_doubles(oparams, params, "identity_distance: params")) {
+        return nullptr;
+    }
+    if (!parse_doubles(oidentity, identity, "identity_distance: identity")) {
+        return nullptr;
+    }
+    if (params.size() != identity.size() || params.empty()) {
+        PyErr_Format(PyExc_ValueError, "identity_distance: length mismatch (%zu vs %zu)", params.size(),
+                     identity.size());
+        return nullptr;
+    }
+    return PyFloat_FromDouble(
+        identity_distance_flat(params.data(), identity.data(), static_cast<Py_ssize_t>(params.size())));
+}
+
 PyMethodDef module_methods[] = {
     {"qmul", py_qmul, METH_VARARGS, "(quat.qmul)の(bit)同一実装。"},
     {"qconj", py_qconj, METH_VARARGS, "(quat.qconj)の(bit)同一実装。"},
@@ -542,6 +729,11 @@ PyMethodDef module_methods[] = {
     {"qmean", py_qmean, METH_VARARGS, "(quat.qmean)の(bit)同一実装。"},
     {"sum_floats", py_sum_floats, METH_VARARGS, "(sum)の浮動小数の畳み込みの(bit)同一実装。"},
     {"kappa_eval", py_kappa_eval, METH_VARARGS, "ゲージ写像(kappa)の評価((L1)・(bit)同一)。"},
+    {"median", py_median, METH_VARARGS, "(statistics.median)の意味論の中央値。"},
+    {"consistency_of", py_consistency_of, METH_VARARGS, "(capacity._consistency_of)の(bit)同一実装。"},
+    {"nontriv_ratio", py_nontriv_ratio, METH_VARARGS, "(capacity._nontriv_ratio)の(bit)同一実装。"},
+    {"calib_denom", py_calib_denom, METH_VARARGS, "較正比の分母(掃引角ごとに1回だけ計算する)。"},
+    {"identity_distance", py_identity_distance, METH_VARARGS, "(rungs.identity_distance)の(bit)同一実装。"},
     {nullptr, nullptr, 0, nullptr},
 };
 
