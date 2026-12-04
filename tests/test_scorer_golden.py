@@ -73,7 +73,9 @@ def reference_score(rung: str, lam: float, cache: dict, thetas, params):
     from nichika.verdict import NONTRIVIAL_RATIO_FLOOR as FLOOR
 
     kappa = make_kappa(rung, params)
-    cons_max, ratio_min = _score_parts(kappa, cache, thetas)
+    # 正本((案(A))以降)の(_score_parts)は3値目に早期棄却の有無を返す。
+    # ここは(best)を渡さない完全評価なので、その値は常に(False)。
+    cons_max, ratio_min, _ = _score_parts(kappa, cache, thetas)
     if ratio_min < FLOOR:
         return (math.inf, cons_max, ratio_min)
     pen = identity_distance(rung, params)

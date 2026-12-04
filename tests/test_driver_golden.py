@@ -133,8 +133,9 @@ class TestDriverGolden(unittest.TestCase):
                 self.assertEqual(_pack([got.opt_cons_max]), _pack([ref.opt_cons_max]))
                 self.assertEqual(_pack([got.opt_ratio_min]), _pack([ref.opt_ratio_min]))
                 # 丸め前の生値: 正本側は最終パラメータで(score)閉包を再評価して得る。
+                # (_score_parts)の3値目は早期棄却の有無(ここは完全評価なので常に(False))。
                 kappa = make_kappa(rung, ref.params)
-                cons_max, ratio_min = _score_parts(kappa, self.cache, sorted(self.cache.keys()))
+                cons_max, ratio_min, _ = _score_parts(kappa, self.cache, sorted(self.cache.keys()))
                 raw_score = (
                     float("inf")
                     if ratio_min < FLOOR

@@ -86,7 +86,8 @@ def measure_score_component(rung: str = RUNG, calls: int = CALLS, cache=None, pa
 
     def reference_score(p):
         kappa = make_kappa(rung, p)
-        cons_max, ratio_min = _score_parts(kappa, cache, thetas)
+        # (_score_parts)の3値目は早期棄却の有無(ここは完全評価なので常に(False))。
+        cons_max, ratio_min, _ = _score_parts(kappa, cache, thetas)
         if ratio_min < FLOOR:
             return float("inf"), cons_max, ratio_min
         return cons_max + 0.0 * identity_distance(rung, p), cons_max, ratio_min
