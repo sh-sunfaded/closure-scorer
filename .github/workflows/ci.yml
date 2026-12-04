@@ -28,11 +28,11 @@ jobs:
       - name: ビルド(編集可能モード)
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install --upgrade pip setuptools wheel
           .venv/bin/python -m pip install -e .
       - name: ビルド旗の確認((bit)同一の前提)
         run: |
-          .venv/bin/python setup.py build_ext --inplace 2>&1 | tee /tmp/build.log
+          .venv/bin/python setup.py build_ext --inplace --force 2>&1 | tee /tmp/build.log
           grep -q -- "-O2" /tmp/build.log
           grep -q -- "-ffp-contract=off" /tmp/build.log
           if grep -q -- "-ffast-math\|-Ofast" /tmp/build.log; then exit 1; fi
