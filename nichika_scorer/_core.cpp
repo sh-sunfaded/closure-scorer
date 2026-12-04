@@ -760,6 +760,7 @@ typedef struct {
     double *deltas;
     double *cons_vals;
     double *ratio_vals;
+    Py_ssize_t aborts;
 } ScorerObject;
 
 void scorer_dealloc(ScorerObject *self) {
@@ -897,11 +898,13 @@ PyObject *scorer_score(ScorerObject *self, PyObject *args) {
         return nullptr;
     }
     double best = INFINITY;
+    int has_best = 0;
     if (obest != Py_None) {
         best = PyFloat_AsDouble(obest);
         if (best == -1.0 && PyErr_Occurred() != nullptr) {
             return nullptr;
         }
+        has_best = 1;
     }
     std::vector<double> params;
     if (!parse_doubles(oparams, params, "score: params")) {
@@ -946,14 +949,36 @@ PyObject *scorer_score(ScorerObject *self, PyObject *args) {
         const double ratio = median_sorted(self->ratio_vals, ng);
         cons_max = cons > cons_max ? cons : cons_max;
         ratio_min = ratio < ratio_min ? ratio : ratio_min;
+        // 早期棄却(案(A))。(best)を渡された場合だけ、掃引角を1つ処理するごとに打ち切る。
+        // 暫定の(cons_max)は単調非減少、(ratio_min)は単調非増加なので、
+        // どちらの打ち切りも受理判定を変えない((SPEC)第4節)。
+        if (has_best) {
+            if (ratio_min < NONTRIVIAL_RATIO_FLOOR) {
+                // ガード判定が確定した(以降の掃引角で(inf)より良くはならない)。
+                self->aborts += 1;
+                return Py_BuildValue("(ddd)", INFINITY, cons_max, ratio_min);
+            }
+            const double partial = cons_max + self->lam * pen;
+            if (partial >= best) {
+                // 最終値も(partial)以上なので(best)を下回らない(受理されない)。
+                self->aborts += 1;
+                return Py_BuildValue("(ddd)", partial, cons_max, ratio_min);
+            }
+        }
     }
     const double score = ratio_min < NONTRIVIAL_RATIO_FLOOR ? INFINITY : cons_max + self->lam * pen;
     return Py_BuildValue("(ddd)", score, cons_max, ratio_min);
 }
 
+// 打ち切りが起きた回数(検査の観察点。値の意味論には関与しない)。
+PyObject *scorer_aborts(ScorerObject *self, PyObject *) {
+    return PyLong_FromSsize_t(self->aborts);
+}
+
 PyMethodDef scorer_methods[] = {
     {"score", reinterpret_cast<PyCFunction>(scorer_score), METH_VARARGS,
      "score(params, best=None) -> (score, cons_max, ratio_min)"},
+    {"aborts", reinterpret_cast<PyCFunction>(scorer_aborts), METH_NOARGS, "早期棄却が起きた回数。"},
     {nullptr, nullptr, 0, nullptr},
 };
 

@@ -82,3 +82,7 @@ class GaugeScorer:
         ゼロノルムで(normalize)が失敗する提案は(ValueError)を送出する(棄却扱い)。
         """
         return self._core.score(tuple(params), best)
+
+    def aborts(self) -> int:
+        """早期棄却が起きた回数(検査の観察点。意味論には関与しない)。"""
+        return self._core.aborts()
