@@ -3,14 +3,15 @@
 縮小プロトコル(掃引角2・標本5掛ける4・反復50)で全8段と(λ)0/0.1について、
 ((nichika.rungs.high_optimize))の((params)・(accepts)・(opt_score)・(penalty))が完全一致することを
 検査する。丸め前の生値の一致も別項目で検査する。キャッシュを渡さない経路((build_opt_cache)
-の写し)も突き合わせる。
+の写し)も突き合わせる。(action)モードの標本が使う(rand_pure_unit)は単体でも(bit)比較し、
+(action)モードのキャッシュ構築も(product)と同じ字面で照合する。
 """
 import random
 import struct
 import unittest
 
 from nichika_scorer import layers
-from nichika_scorer.driver import build_opt_cache, high_optimize_fast
+from nichika_scorer.driver import build_opt_cache, high_optimize_fast, rand_pure_unit
 
 import _nichika
 
@@ -20,6 +21,11 @@ OPT_N_G = 4
 SEED = 616
 ITERS = 50
 LAMBDAS = (0.0, 0.1)
+# 純ベクトル乱数の単体比較の種と件数((action)モードの標本が使う乱数)。
+PURE_SEEDS = (11, 424242, 987654321, 20261204)
+PURE_CASES_PER_SEED = 100
+# 第2タスクの作用回転((単位四元数))。
+ACTION_Q = (0.5, 0.5, 0.5, 0.5)
 
 
 def setUpModule():
@@ -44,6 +50,42 @@ def distorted_subject(seed: int = 123, scale: float = 0.1):
         return kappa(tuple(base(x)))
 
     return subject
+
+
+def distorted_action_subject(seed: int = 123, scale: float = 0.1):
+    """第2タスクの同族歪み(実アフィン)を施した被験体((action)モードの標本用)。"""
+    from nichika.rungs import identity_params, make_kappa
+    from nichika.subjects import ExactActionSubject
+
+    rng = random.Random(seed)
+    params = tuple(p + rng.gauss(0.0, scale) for p in identity_params("affine20"))
+    kappa = make_kappa("affine20", params)
+    base = ExactActionSubject()
+
+    def subject(x):
+        return kappa(tuple(base(x)))
+
+    return subject
+
+
+class TestRandPureUnit(unittest.TestCase):
+    """(rand_pure_unit)単体の(bit)一致((quat.rand_pure_unit)の写し)。"""
+
+    def test_rand_pure_unit_bits(self):
+        from nichika.quat import rand_pure_unit as ref
+
+        matched = 0
+        for seed in PURE_SEEDS:
+            ours_rng = random.Random(seed)
+            ref_rng = random.Random(seed)
+            for _ in range(PURE_CASES_PER_SEED):
+                ours = rand_pure_unit(ours_rng)
+                expected = ref(ref_rng)
+                self.assertEqual(len(ours), 4)
+                self.assertEqual(_pack([ours[0]]), _pack([0.0]))
+                self.assertEqual(_pack(ours), _pack(expected))
+                matched += 1
+        self.assertEqual(matched, len(PURE_SEEDS) * PURE_CASES_PER_SEED)
 
 
 class TestDriverGolden(unittest.TestCase):
@@ -115,6 +157,29 @@ class TestDriverGolden(unittest.TestCase):
                                mode="product")
         ref = ref_build(self.subject, thetas=THETAS, opt_n_x=OPT_N_X, opt_n_g=OPT_N_G, seed=SEED,
                         mode="product")
+        self.assertEqual(sorted(ours.keys()), sorted(ref.keys()))
+        count = 0
+        for theta in ref:
+            ours_groups = ours[theta]
+            ref_groups = ref[theta]
+            self.assertEqual(len(ours_groups), len(ref_groups))
+            for ours_group, ref_group in zip(ours_groups, ref_groups):
+                self.assertEqual(len(ours_group), len(ref_group))
+                for (og, ox), (rg, rx) in zip(ours_group, ref_group):
+                    self.assertEqual(_pack(og), _pack(rg))
+                    self.assertEqual(_pack(ox), _pack(rx))
+                    count += 1
+        self.assertEqual(count, len(THETAS) * OPT_N_G * OPT_N_X)
+
+    def test_build_opt_cache_bits_action(self):
+        """(action)モードのキャッシュ構築が正本と(byte)列まで一致する。"""
+        from nichika.rungs import build_opt_cache as ref_build
+
+        subject = distorted_action_subject()
+        ours = build_opt_cache(subject, thetas=THETAS, opt_n_x=OPT_N_X, opt_n_g=OPT_N_G, seed=SEED,
+                               mode="action", q=ACTION_Q)
+        ref = ref_build(subject, thetas=THETAS, opt_n_x=OPT_N_X, opt_n_g=OPT_N_G, seed=SEED,
+                        mode="action", q=ACTION_Q)
         self.assertEqual(sorted(ours.keys()), sorted(ref.keys()))
         count = 0
         for theta in ref:

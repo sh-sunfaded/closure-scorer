@@ -242,6 +242,11 @@ NICHIKA_PATH=../nichika NICHIKA_SCORER_FULL=1 .venv/bin/python -m unittest disco
 - **正本と同じ(python)版で比較する**。(CPython)3.12以降の(sum)は浮動小数に対して
   (Neumaier)の補償和であり、3.12未満は左結合である。本パッケージは版で分岐するので、
   黄金試験の両側は同じ版で走らせる。
+- **式で書かれた和は左結合のまま写す**。(quat.rand_pure_unit)のノルムは(sum)ではなく式で、
+  正本は左結合である。ここを(Neumaier)の補償和で書くと3.12以降は最下位の(bit)が約1割の件で
+  ずれる(2026-12-04に検出して訂正済み。影響するのは(action)モードのキャッシュ構築だけで、
+  (product)モードと黄金値は変わらない)。テストは(rand_pure_unit)単体と(action)モードの
+  キャッシュの両方で照合する。
 - **早期棄却(案(A))の意味論は(nichika)側の(python)実装待ち**。着手時点の(nichika)の(tip)は
   (ff942a1)で、案(A)は未 push である。本パッケージは(SPEC.md)第4節の記述どおりに実装し、
   打ち切り条件(2条件と順序)を(decide)に置いている。

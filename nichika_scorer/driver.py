@@ -45,7 +45,7 @@ def rand_pure_unit(rng: random.Random) -> tuple:
     x = rng.gauss(0.0, 1.0)
     y = rng.gauss(0.0, 1.0)
     z = rng.gauss(0.0, 1.0)
-    n = math.sqrt(_core.sum_floats([x * x, y * y, z * z]))
+    n = math.sqrt(x * x + y * y + z * z)
     return (0.0, x / n, y / n, z / n)
 
 
