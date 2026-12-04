@@ -19,5 +19,8 @@ classifiers = [
 # (numpy)は依存にしない((SPEC)第2節)。
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/sh-sunfaded/nichika-scorer"
+
 [tool.setuptools]
 packages = ["nichika_scorer"]

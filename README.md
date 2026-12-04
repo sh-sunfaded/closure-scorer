@@ -24,8 +24,11 @@
 
 ## 現在の状態
 
-- 仕様は **(v0.5)** で確定(2026-12-04。(T5)実装時の決定12を反映し、(v0.5)で正本の(案(A))実装への追随を記録)。
+- 仕様は **(v0.5)** で確定(2026-12-05。(pip)配布の採決=決定18を反映)。
 - **実装は(T1)〜(T8)完了。(T9)は本人の知識側への反映待ち**。公開面の意味論は(SPEC.md)どおり。
+- **(PyPI)公開**(決定18)。配布名(nichika-scorer)、版(0.1.0)から、配布物は(sdist)のみ。
+  タグ(v*)の(push)で(publish.yml)が発火し、(sdist)のビルド、配布物からの黄金試験、
+  (twine check)、(Trusted Publishing)を1本で回す。
 - 黄金試験は機械毎に走らせる((bit)同一はクロスプラットフォームでは保証しない)。
   (CI)(ubuntu-latest)は縮小プロトコルを常時、フルプロトコルは(workflow_dispatch)で実行する。
 
@@ -35,7 +38,20 @@
 - (numpy)は依存にしない(キャッシュの受け渡しは(array)と(bytes))。
 - 黄金検収には(nichika)の(clone)が要る。**テストは(import)のみ**で、変更も push もしない。
 
-## 導入(ビルド)
+## 導入
+
+配布物は **(sdist)のみ**(決定18)。(pip)は導入側の機械で(C++)拡張をビルドするため、
+(C++)コンパイラ(g++等)と(CPython)開発ヘッダが要る。
+
+```
+pip install nichika-scorer
+```
+
+**機械差の注意**: (bit)同一は機械毎の性質であり、配布物の数値は導入機械で黄金試験を
+走らせるまで保証されない((SPEC.md)第3節・第7節)。(tests)と(scripts)は(sdist)にも
+同梱している((MANIFEST.in))。黄金検収の手順は下の「(devhost)(実機)での手順」と同じである。
+
+(repo)からの導入・開発用のローカルビルドは次のとおり。
 
 ```
 python3 -m venv .venv
@@ -164,7 +180,8 @@ nichika_scorer/
   harness.py          黄金検収ハーネス(道具)
 tests/                黄金検収テスト(縮小プロトコル。フルは環境変数で)
 scripts/              kensa.py・golden_preflight.py(本丸黄金)・bench.py(性能ゲート)
-.github/workflows/    ci.yml
+.github/workflows/    ci.yml・publish.yml((PyPI)公開)
+MANIFEST.in           (sdist)の同梱物の追加分((SPEC.md)・(tests)・(scripts))
 ```
 
 ## 検収の道具((scripts))
@@ -217,6 +234,8 @@ NICHIKA_PATH=../nichika NICHIKA_SCORER_FULL=1 .venv/bin/python -m unittest disco
   文言検査、縮小条件の性能ゲート。
 - (workflow_dispatch)(入力(full)が真): 本丸黄金(黄金値)、**漸近段4段と(λ)0/0.01/0.1の12組**の
   正本比較、性能計測。報告(JSON)を成果物に載せる。
+- タグ(v*)の(push): (publish.yml)が発火する(決定18)。(sdist)のビルド、配布物からの
+  黄金試験、(twine check)、(Trusted Publishing((environment)=(pypi)))を1本で回す。
 - どの段でもビルド旗((-O2 -ffp-contract=off)、(-ffast-math)系の不在)を機械的に確認する。
 
 ## 黄金値(予備実測の再現)
@@ -247,9 +266,10 @@ NICHIKA_PATH=../nichika NICHIKA_SCORER_FULL=1 .venv/bin/python -m unittest disco
   ずれる(2026-12-04に検出して訂正済み。影響するのは(action)モードのキャッシュ構築だけで、
   (product)モードと黄金値は変わらない)。テストは(rand_pure_unit)単体と(action)モードの
   キャッシュの両方で照合する。
-- **早期棄却(案(A))の意味論は(nichika)側の(python)実装待ち**。着手時点の(nichika)の(tip)は
-  (ff942a1)で、案(A)は未 push である。本パッケージは(SPEC.md)第4節の記述どおりに実装し、
-  打ち切り条件(2条件と順序)を(decide)に置いている。
+- **早期棄却(案(A))の(python)側の正本は(nichika)のコミット(31fd090)で実装済み**(2026-12-04の
+  決定13で先行実装。案(B)(部品並列)も同じコミット)。検収側(2026-12-05)で打ち切り条件(2条件・
+  掃引角ごとの判定順・比較子・完全評価の入口)が本パッケージの(decide)と全て一致した。
+  打ち切り条件を(decide)に置く構成は(SPEC.md)第4節の記述どおりである。
 - **統合は未着手**((SPEC.md)第8節)。縫いは任意で、既定は(python)正本のまま。
 
 ## ライセンス

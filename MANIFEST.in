@@ -1,0 +1,4 @@
+# (sdist)の同梱物の追加分(決定18)。自動同梱のほかに、契約の正本と検収の道具を載せる。
+include SPEC.md
+recursive-include tests *.py
+recursive-include scripts *.py

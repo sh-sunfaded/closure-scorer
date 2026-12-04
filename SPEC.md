@@ -1,4 +1,4 @@
-# 仕様書: (C++)ゲージコアパッケージ(nichika-scorer) v0.4
+# 仕様書: (C++)ゲージコアパッケージ(nichika-scorer) v0.5
 
 2026-12-04作成。本repoの(SPEC.md)が実装仕様の正本であり、採決が起きるたびに第9節を書き換えて版を上げる。設計判断の経緯の恒久記録は(npu-paradigm)知識側が保持する(本repoにはその(v0.3)として初めて置かれ、以後の改版は本書が正本)。本書は単独で完結する。
 
@@ -26,7 +26,7 @@
 - nichika本体の書き換えはしない。統合は任意利用の薄い縫い目のみ(第8節)。nichikaの凍結検収チェーン(clone即実行・純標準ライブラリ)は現状のまま維持する。
 - 提案乱数の(Mersenne Twister)や(random.gauss)の(C++)再実装はしない(第2節で理由を述べる)。
 - (numpy)化はしない(決定8で(M2)時に別途審議)。
-- 測定本体(measure_full)や被験体学習の高速化は第一スコープ外とする(測定は段ごとに1回で、焼きなましの800反復と桁違いに軽い。見込みは第9節の5に記す)。
+- 測定本体(measure_full)や被験体学習の高速化は第一スコープ外とする(測定は段ごとに1回で、焼きなましの800反復と桁違いに軽い。見込みは第9節の3に記す)。
 
 ## 2. 責任境界とAPI設計
 
@@ -93,17 +93,17 @@ score, cons_max, ratio_min = scorer.decide(params, best)
 
 ## 4. ホットパスの正本仕様(写す対象)
 
-正本は(nichika)のrepoのソースそのもの(仕様書作成時点の(tip)は(ff942a1)、(案(A))+(案(B))の実装後の(tip)は(5788b63)、以後のpushで変わる。実装開始時に必ず最新の(nichika/quat.py)・(rungs.py)・(capacity.py)・(measure.py)・(verdict.py)を開いて本文と突き合わせること。本節は導線と骨子であり、正本の代わりにはならない)。
+正本は(nichika)のrepoのソースそのもの(仕様書作成時点の(tip)は(ff942a1)、以後のpushで変わる。実装開始時に必ず最新の(nichika/quat.py)・(rungs.py)・(capacity.py)・(measure.py)・(verdict.py)を開いて本文と突き合わせること。本節は導線と骨子であり、正本の代わりにはならない)。
 
 書き写す関数と順序(全て(nichika)のモジュール・関数名で示す):
 
 - (quat.py): (qmul)((a,b)ともに4組、積の各成分は正本の式の字面どおり。合同禁止の主戦場)、(qconj)、(qnorm)(和は左結合で4成分)、(qinv)(n2は左結合の和、各成分を(n2)で割る。逆数をかけてはいけない)、(qdist)、(normalize)(ノルムが(1e-300)未満なら(ValueError))、(qmean)(和の蓄積は(delta)の並び順、その後(normalize))。
-- (rungs.py): (_apply_layer)((unit)の並び順どおりに(t=qmul(w,u))、(r=t+c)の成分ごと加算、負成分のクランプ、(qmul(v,r))、(s)への加算、最後に(normalize)。2層段は層1を通してから層2)、(affine20)の(kappa)(行ごとの内積は書かれた順、(b)を足して(normalize))、(identity_params)・(identity_distance)(罰項。和は左結合)、(_score_parts)(掃引角の並び順どおりに、群ごとの(deltas)=[(qmul(kappa(fgx), qinv(kappa(fx))))]を40個、(consistency)と(ratio)を評価して各群に格納、(cons_max)は(median(cons_vals))との(max)、(ratio_min)は(median(ratio_vals))との(min)。(案(A))以降は掃引角を1件処理するごとに打ち切り判定を行い、戻り値は3値目に早期棄却の有無を返す。打ち切り条件は(bound)=(lam)倍の罰項と(best)=現在の最良値を用い、両方(None)なら全掃引角の完全評価)、(high_optimize)の(score)閉包(較正比ガードで(inf)、それ以外は(cons_max + lam*penalty))。
+- (rungs.py): (_apply_layer)((unit)の並び順どおりに(t=qmul(w,u))、(r=t+c)の成分ごと加算、負成分のクランプ、(qmul(v,r))、(s)への加算、最後に(normalize)。2層段は層1を通してから層2)、(affine20)の(kappa)(行ごとの内積は書かれた順、(b)を足して(normalize))、(identity_params)・(identity_distance)(罰項。和は左結合)、(_score_parts)(掃引角の並び順どおりに、群ごとの(deltas)=[(qmul(kappa(fgx), qinv(kappa(fx))))]を40個、(consistency)と(ratio)を評価して各群に格納、(cons_max)は(median(cons_vals))との(max)、(ratio_min)は(median(ratio_vals))との(min))、(high_optimize)の(score)閉包(較正比ガードで(inf)、それ以外は(cons_max + lam*penalty))。
 - (capacity.py): (_consistency_of)((t=qmean(deltas))、(disp=median(qdist(d,t)))、戻りは(disp / (qdist(t,E) + EPS)))、(_nontriv_ratio)((qdist(t,E) / (2.0*sin(theta/4.0) + EPS)))。
 - 定数((measure.py)・(verdict.py)・(rungs.py)から): (EPS=1e-9)、(DEFAULT_THETAS=(0.05, 0.1, 0.2, 0.4))、(NONTRIVIAL_RATIO_FLOOR=0.05)、(E=(1,0,0,0))、(SIGMA_FLOOR=0.01)・(SIGMA_HALFLIFE=100.0)(歩幅。駆動は(python)側だが黄金検収で必要)。
 - 段の意味論((rungs.py)): 段名は(affine20)・(hidden24)・(hidden48)・(hidden96)・(hidden192)・(hidden384)・(hidden96x2)・(hidden192x2)。(x2)付きは2層で各層の幅は総パラメータの24分の1、それ以外は12分の1。隠れ(unit)は(w,c,v)の3x4成分=12個。(identity_params)は(ReLU)対2(unit)+零で、2層段は各層が同じ並び。
 
-早期棄却(案A)の正確な意味: スコア評価中、掃引角を1つ処理するごとに(cons_max)の暫定値は単調非減少、(ratio_min)の暫定値は単調非増加である。したがって(1) 暫定の(cons_max + lam*penalty)が(best)以上になった時点で残りの掃引角を打ち切っても受理判定は変わらない、(2) 暫定の(ratio_min)が下限を割った時点で打ち切ってもガード判定は変わらない。罰項は提案で確定する定数なので打ち切り条件に先に組み込める。この2つを(C++)スコア評価の内部ループに組み込む。(案(A))の(python)実装は2026-12-04に(nichika)へ入った((31fd090)。(_score_parts)が(best)を受けたときだけ掃引角ごとにこの2条件を判定し、渡さない呼び出しは全掃引角を計算した完全評価を返す)。本パッケージの(decide)と意味論を厳密に揃える。
+早期棄却(案A)の正確な意味: スコア評価中、掃引角を1つ処理するごとに(cons_max)の暫定値は単調非減少、(ratio_min)の暫定値は単調非増加である。したがって(1) 暫定の(cons_max + lam*penalty)が(best)以上になった時点で残りの掃引角を打ち切っても受理判定は変わらない、(2) 暫定の(ratio_min)が下限を割った時点で打ち切ってもガード判定は変わらない。罰項は提案で確定する定数なので打ち切り条件に先に組み込める。この2つを(C++)スコア評価の内部ループに組み込む。案Aの(python)実装(決定7で本測定結果受け取り後にpush予定)と意味論を厳密に揃える。
 
 ## 5. パッケージ構成と環境
 
@@ -123,11 +123,13 @@ nichika-scorer/            # repo名
   tests/                    # 黄金検収テスト(第7節)
   scripts/golden_preflight.py  # 本丸: 予備実測プロトコルの再現比較(ハーネスを使用)
   .github/workflows/ci.yml
+  .github/workflows/publish.yml  # (PyPI)公開(タグ(v*)の(push)で発火。決定18)
+  MANIFEST.in               # (sdist)の同梱物の追加分(SPEC.md・tests・scripts)
 ```
 
 - 構成の理由: (L0)(L1)は拡張1ファイル(_core.c)に集約する((bit)同一の照合対象を小さく保つ)。層宣言(layers.py)と(C++)本体を分けるのは「データで構成を差し替え、順序は固定」という(L1)の契約をファイルでも示すため。(L2)を(nichika_adapter)と(driver)に分けるのは、乱数と制御が(python)に留まるという責任境界をファイルでも示すため。ハーネス(harness.py)は道具として切り出し、(M2)や(measure_full)化の際にも同じ道具を使う。
 - (numpy)は依存にしない。キャッシュの受け渡しは(array)モジュールと(bytes)で足りる。
-- 環境と進め方: 実装・検収の実行は(1) 実機(devhost、(NixOS)、8コア(Ryzen AI 7 350))または(2) (CI)(GitHub Actions。ubuntu-latest、コンパイラあり)で行う。制作は(vibe CLI)を実機で使って進める(2026-12-04指示)。(bit)同一の実証は(devhost)か(CI)の黄金試験が担う。(devhost)では(venv)内でのローカルビルド(pip install -e .)で足りる(配布は第9節の採決待ち)。
+- 環境と進め方: 実装・検収の実行は(1) 実機(devhost、(NixOS)、8コア(Ryzen AI 7 350))または(2) (CI)(GitHub Actions。ubuntu-latest、コンパイラあり)で行う。制作は(vibe CLI)を実機で使って進める(2026-12-04指示)。(bit)同一の実証は(devhost)か(CI)の黄金試験が担う。(devhost)では(venv)内でのローカルビルド(pip install -e .)で足りる。配布は決定18で決まった(第9節)。(sdist)のみで、導入側の機械でビルドする。
 - (CI)の割り切り: 通常の(push)ごとのテストは縮小プロトコル(掃引角2・標本5x4・反復50)の黄金試験に限り、予備実測と同じフルプロトコル(反復800)は(workflow_dispatch)の手動実行にする(フルは(python)正本側だけで10分超の見込み)。
 - 文言規約: repoの文言検査(kensa)は(python)・(C++)・コメントを区別無く適用する(和文ラテン混入は括弧退避、簡体字・全角英数・emダッシュ禁止。nichikaで2026-12-04に確立した規約と同じ)。
 
@@ -220,34 +222,32 @@ nichika-scorer/            # repo名
 
 ## 9. 採決状況
 
-採決済み(2026-12-04):
+採決済み:
 
 - 決定10: 層分離構成((L0)代数コア・(L1)ゲージ評価エンジン・(L2)nichikaアダプタ)と黄金検収ハーネスの道具化。汎用化の範囲はハーネスまで(防壁と再利用の当ては第2節)。
 - 決定12(2026-12-04・(T5)実装時): (score)と(decide)の分離。公開の(score(params))は常に完全な3値を返し(早期棄却をしない)、黄金検収の照合対象は(best)の有無で条件付けしない。打ち切りは(decide(params, best))に分離し、駆動はそちらを使う。棄却提案の暫定値は駆動の出力に現れず、受理提案は必ず全額計算なので(T6)の意味論に影響しない。打ち切り条件は第4節の2条件を字面どおり(順序も含めて)実装する。
 - 決定11: パッケージ名は(nichika-scorer)。責任の住所(nichika正本との黄金検収)と引き受ける機能(スコア評価)を名前が言う。repo名=(nichika-scorer)、import名=(nichika_scorer)、拡張=(nichika_scorer._core)。仮称(kagami)(鏡)、hisame、(sumire)は廃案。(PyPI)名の空きは公開採決時に確認する。
-- 正本の(案(A))実装への追随(2026-12-04): (nichika)の(_score_parts)が3値目に早期棄却の有無を返すようになったので、正本を照合対象として呼ぶ3箇所((test_scorer_golden)・(test_driver_golden)・(bench.py))の取り出しを3値へ合わせ、(CI)の(NICHIKA_REV)を当該(tip)(5788b63)へ更新した。採決の変更ではなく正本への追随であり、数値の中身・黄金値・(bit)同一契約は不変。
+- 決定18(2026-12-05): (pip)配布の採決。(PyPI)へ公開する。配布名(nichika-scorer)、版は(0.1.0)から、配布物は(sdist)のみ(未決1・2を解決)。(bit)同一が機械毎であるため、(wheel)の事前ビルドはしない。導入側の機械でビルドして黄金試験を走らせる。(README)に機械差の注意を明記する。公開経路は(publish.yml)(タグ(v*)の(push)で発火し、(sdist)のビルド、配布物からの黄金試験、(twine check)、(Trusted Publishing)を1本で回す)。初回は(PyPI)側の(pending publisher)登録(owner=(sh-sunfaded)、repo=(nichika-scorer)、workflow=(publish.yml)、environment=(pypi))と配布名の空き確認が前提(実機で行う)。採決番号の決定13〜17は親プロジェクト側の採決で、本repoの対象外である。
 - repoは公開で作成済み(本repo)。
 - 制作は(vibe CLI)を実機で使って(T1)から取り組む(2026-12-04指示)。
 
 未決(採決待ち):
 
-1. (PyPI)公開の可否: (bit)同一が機械ごとの検証になる性質上、配布価値は限定的。本人用のローカルビルドだけでも目的は達する。公開するなら説明書きに機械差の注意が要る。
-2. (wheel)の対象: (manylinux)を作るか、(sdist)のみか。
-3. 統合・着手後の残課題: (M2)の受理率ベンチ設計時に案E((numpy)化)と並べて審議(決定8・9のとおり)。前倒しの価値は(M2)の反復規模次第。
-4. 提案乱数ループの将来的な(C++)移設: 現計画では(python)に留める(第2節)が、(M2)でさらに速度が要る場合の次の一手として棚上げる。移設する場合は(CPython)の(random)意味論の正本化が前提。
-5. 測定本体(measure_full)の(C++)化: 第一スコープ外(第1節)だが、(M2)で測定回数が増えるなら同じ手法で移せる。契約は本書のまま使える。
+1. 統合・着手後の残課題: (M2)の受理率ベンチ設計時に案E((numpy)化)と並べて審議(決定8・9のとおり)。前倒しの価値は(M2)の反復規模次第。
+2. 提案乱数ループの将来的な(C++)移設: 現計画では(python)に留める(第2節)が、(M2)でさらに速度が要る場合の次の一手として棚上げる。移設する場合は(CPython)の(random)意味論の正本化が前提。
+3. 測定本体(measure_full)の(C++)化: 第一スコープ外(第1節)だが、(M2)で測定回数が増えるなら同じ手法で移せる。契約は本書のまま使える。
 
 ## 10. 実装を始める前のメモ(実装者へ)
 
 - 読むもの(この順で): (1) 本書、(2) (nichika)のrepo(クローンして(FREEZE.md)ブロック1〜6と(nichika/rungs.py)・(quat.py)・(capacity.py)・(measure.py)を開く)。設計判断の経緯の正本は(npu-paradigm)知識側にあるが、実装に必要な材料は本書と(nichika)repoで足りる。
-- (repo)の状態: 仕様書作成時点の(nichika)の(tip)は(ff942a1)。(案(A))+(案(B))の実装は2026-12-04に入った((31fd090)と(5788b63))。本パッケージはその(tip)に追随済みで((_score_parts)の3値化)、(CI)の(NICHIKA_REV)もそこで固定している。着手前に(commits)を確認すること。(案(A))の(python)実装と本パッケージの早期棄却は意味論を厳密に揃える(第4節)。
+- (repo)の状態: 仕様書作成時点の(nichika)の(tip)は(ff942a1)。案A+Bの実装(push後は(tip)が変わる)を先に通す予定なので、着手前に(commits)を確認すること。案Aの(python)実装と本パッケージの早期棄却は意味論を厳密に揃える(第4節)。
 - 黄金値は(T7)に埋めたものが正本。(M1-g)本測定の結果報告がこの後に入るが、それはパッケージ検収の黄金値を増やす材料であり、(T7)の黄金値を置き換えるものではない。
 - 実行環境: 実装・検収は実機(devhost)または(CI)。作業の進め方は(T1)から順に、コミット毎にテストが通る状態を保つ。(devhost)側の手順書は本repoの(README)に追記していく。
 - この仕様書自体の更新規則: 採決が済むごとに第9節の該当項目を決定へ書き換え、版番号を上げる(現在(v0.5))。実装中に第4節の仕様と(nichika)のrepoの正本が食い違った場合は(nichika)が常に正本であり、本書を訂正する。
 
 ## 更新履歴
 
-- 2026-12-04 (v0.5): (nichika)の(案(A))実装への追随。正本の(_score_parts)が3値目に早期棄却の有無を返すようになったため、照合側の取り出し((test_scorer_golden)・(test_driver_golden)・(bench.py))を3値へ合わせ、(CI)の(NICHIKA_REV)を当該(tip)(5788b63)へ更新した。第4節に(案(A))の(python)実装の事実と(_score_parts)の3値目を追記し、第9節に追随の記録を足した。数値の中身・黄金値・(bit)同一契約は(v0.4)から不変((テスト)63本が全緑、(予備実測)は高速側と正本の36値で一致)。
+- 2026-12-05 (v0.5): (pip)配布の採決(決定18: (PyPI)公開、版(0.1.0)から、配布物は(sdist)のみ)を反映。第5節のrepo構成に(publish.yml)と(MANIFEST.in)を追加し、第5節の配布の文言を採決済みへ繋ぎ直した。第9節の未決1・2を決定18へ解決し、残りの未決を番号し直した(第1節の「第9節の5」の参照は「第9節の3」へ直した)。数値の中身・黄金値・(bit)同一契約は(v0.4)から不変。
 - 2026-12-04 (v0.4・誤り訂正): 第6節(T6)の駆動が持つ(rand_pure_unit)((action)モードの標本生成)が、正本の左結合の式を補償和で写していた誤りを正本どおりへ戻した(2026-12-04の独立検収で検出。(CPython)3.12.14の実測で20万件中19234件に最下位bit差)。第3節の訂正に挙げた(quat.qnorm)・(quat.qinv)・(rungs.identity_distance)の和は正本も組み込みの(sum)なので変更しない。影響は(action)モードのキャッシュ構築に限られ、(product)モードと(M1-g)の凍結・黄金値は不変。証明テストに(rand_pure_unit)単体の(bit)比較と(action)モードのキャッシュの(byte)比較を追加。版番号は(v0.4)のまま(数値の中身・黄金値・(bit)同一契約は変わらない)。
 - 2026-12-04 (v0.4のまま追記): (v0.4)編集時の残差3箇所(冒頭注記の配置の文言、第6節(T4)の旧署名(score(params, best=None))の残存、第10節の版参照が(v0.3)のまま)を訂正し、あわせて第2節API注記内の括弧退避1件を適用した。採決を含まないため版番号は上げない。
 - 2026-12-04 (v0.4): (T5)実装時の採決(決定12: (score)と(decide)の分離。(score)は常に完全な3値、(decide)が早期棄却の入口)を反映。第2節のAPIの注記と第6節(T5)の証明テストを書き換え、第9節に決定12を記録。あわせて第3節に(CPython)3.12以降の(sum)の意味論(Neumaierの補償和)の訂正を追記((T1)実装時に検出)。数値の中身・黄金値・(bit)同一契約の他の項目は(v0.3)から不変。
