@@ -64,9 +64,10 @@ class TestKappaGolden(unittest.TestCase):
     def test_identity_params_reproduce_input(self):
         """恒等パラメータは出力が入力と完全一致する((ReLU)対の正確性)。
 
-        段の評価は最後に(normalize)を挟むので、比較の相手は(正本と同じく)
-        入力の正規化(normalize(u))である。和そのものが入力に一致していなければ
-        この等式は崩れる((ReLU)対とクランプの正確性の検査)。
+        各層は最後に(normalize)を挟むので、比較の相手は層の数だけ(normalize)を
+        重ねた入力である(1層段は(normalize(u))、2層段は(normalize(normalize(u)))。
+        和そのものが入力に一致していなければ((ReLU)対とクランプが正確でなければ)
+        この等式は崩れる。
         """
         from nichika.rungs import make_kappa
 
@@ -75,11 +76,15 @@ class TestKappaGolden(unittest.TestCase):
             spec = layers.rung_spec(rung)
             params = layers.identity_params(rung)
             ref = make_kappa(rung, params)
+            rounds = max(1, len(spec["layers"]))
             rng = random.Random(f"identity:{rung}")
             for _ in range(US_PER_CASE):
                 u = _unit(rng)
                 got = layers.kappa_eval(spec, params, u)
-                self.assertEqual(_pack(got), _pack(nichika_scorer.normalize(u)), msg=f"{rung} で恒等でない")
+                expect = u
+                for _ in range(rounds):
+                    expect = nichika_scorer.normalize(expect)
+                self.assertEqual(_pack(got), _pack(expect), msg=f"{rung} で恒等でない")
                 self.assertEqual(_pack(got), _pack(ref(u)), msg=f"{rung} で正本と一致しない")
                 matched += 1
         self.assertEqual(matched, len(layers.RUNGS) * US_PER_CASE)
