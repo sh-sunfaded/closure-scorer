@@ -1,8 +1,9 @@
-"""(T5) 早期棄却(案(A))の証明テスト。(SPEC)第6節(T5)。
+"""(T5) 早期棄却(案(A))の証明テスト。(SPEC)第6節(T5)。2026-12-04の決定12で
+(score)は常に完全な3値、(decide)が早期棄却の入口、という分離に変わった。
 
-同一提案列で(best)付きと(best)無しの受理判定と受理時の値が(byte)列まで完全一致することを
-200提案で検査する(決定不変の直接実証)。打ち切りが実際に起きた回数も観測点として数える。
-打ち切った提案の(score)は(best)以上であり、受理判定が変わらないことを直接確かめる。
+(decide)の受理判定が(score)からの判定と200提案で完全一致することを検査する(決定不変の直接実証)。
+打ち切りが実際に起きた回数を観測点として数え、打ち切った提案は(best)を下回らないこと、
+受理される提案は(score)と同じ完全な3値になることを直接確かめる。(score)自体は打ち切らない。
 """
 import random
 import struct
@@ -76,7 +77,7 @@ class TestEarlyReject(unittest.TestCase):
     def setUpClass(cls):
         cls.cache = reduced_cache()
 
-    def test_decision_invariance(self):
+    def test_decide_matches_score(self):
         total_aborts = 0
         identical_calls = 0
         high_score_calls = 0
@@ -84,59 +85,64 @@ class TestEarlyReject(unittest.TestCase):
         for rung in layers.RUNGS:
             props = candidates(rung)
             for lam in LAMBDAS:
-                plain = GaugeScorer(rung=rung, lam=lam, thetas=THETAS, cache=self.cache)
+                full = GaugeScorer(rung=rung, lam=lam, thetas=THETAS, cache=self.cache)
                 fast = GaugeScorer(rung=rung, lam=lam, thetas=THETAS, cache=self.cache)
                 pid = layers.identity_params(rung)
-                best_plain = plain.score(pid)[0]
-                best_fast = fast.score(pid)[0]
-                self.assertEqual(_pack1(best_plain), _pack1(best_fast))
-                accepts = 0
+                best = full.score(pid)[0]
                 for cand in props:
-                    s_plain, c_plain, r_plain = plain.score(cand)
+                    s_full, c_full, r_full = full.score(cand)
                     before = fast.aborts()
-                    s_fast, c_fast, r_fast = fast.score(cand, best_fast)
+                    s_dec, c_dec, r_dec = fast.decide(cand, best)
                     aborted = fast.aborts() > before
                     if aborted:
                         total_aborts += 1
-                    accept_plain = s_plain < best_plain
-                    accept_fast = s_fast < best_fast
-                    self.assertEqual(accept_plain, accept_fast, msg=f"{rung} lambda={lam} で受理判定が変わった")
+                    accept_full = s_full < best
+                    accept_dec = s_dec < best
+                    self.assertEqual(accept_full, accept_dec, msg=f"{rung} lambda={lam} で受理判定が変わった")
                     if aborted:
                         # 打ち切った提案は(best)を下回らない(受理されない)。
-                        self.assertGreaterEqual(s_fast, best_fast)
+                        self.assertGreaterEqual(s_dec, best)
                     else:
-                        self.assertEqual(_pack3((s_plain, c_plain, r_plain)), _pack3((s_fast, c_fast, r_fast)))
+                        self.assertEqual(_pack3((s_full, c_full, r_full)), _pack3((s_dec, c_dec, r_dec)))
                         identical_calls += 1
-                    if accept_plain:
-                        self.assertEqual(_pack3((s_plain, c_plain, r_plain)), _pack3((s_fast, c_fast, r_fast)))
-                        best_plain = s_plain
-                        best_fast = s_fast
-                        accepts += 1
-                # 末尾の(best)も(bit)一致する(受理列と受理時の値が同じ)。
-                    if s_plain - best_plain > 0.05:
+                    if accept_full:
+                        # 受理される提案は必ず完全な3値になる。
+                        self.assertEqual(_pack3((s_full, c_full, r_full)), _pack3((s_dec, c_dec, r_dec)))
+                        best = s_full
+                        accepted_total += 1
+                    if s_full - best > 0.05:
                         high_score_calls += 1
-                self.assertEqual(_pack1(best_plain), _pack1(best_fast))
-                accepted_total += accepts
         self.assertGreater(total_aborts, 0, msg="打ち切りが1件も起きていない(検査が効いていない)")
         self.assertGreater(high_score_calls, 0, msg="高いスコアの提案が検査に含まれていない")
         self.assertGreater(identical_calls, 0, msg="打ち切りの無い呼び出しが検査に含まれていない")
         self.assertEqual(accepted_total, identical_calls, msg="採られる提案が打ち切りの無い呼び出しと一致しない")
+        self.assertEqual(full.aborts(), 0, msg="(score)が打ち切っている")
 
-    def test_aborts_are_monotone_observations(self):
-        """打ち切り件数は呼び出しごとに増える(観測点として読める)。"""
+    def test_score_never_aborts(self):
+        """(score)は常に完全な3値(打ち切りをしない)。黄金検収の照合対象の契約。"""
+        scorer = GaugeScorer(rung="hidden48", lam=0.1, thetas=THETAS, cache=self.cache)
+        pid = layers.identity_params("hidden48")
+        best = scorer.score(pid)[0]
+        for cand in candidates("hidden48")[:50]:
+            scorer.score(cand)
+        self.assertEqual(scorer.aborts(), 0)
+        self.assertTrue(best >= 0.0)
+
+    def test_aborts_are_observable(self):
         scorer = GaugeScorer(rung="hidden24", lam=0.0, thetas=THETAS, cache=self.cache)
         pid = layers.identity_params("hidden24")
         best = scorer.score(pid)[0]
         base = scorer.aborts()
-        seq = candidates("hidden24")[:20]
-        for cand in seq:
-            scorer.score(cand, best)
+        for cand in candidates("hidden24")[:20]:
+            scorer.decide(cand, best)
         self.assertGreaterEqual(scorer.aborts(), base)
 
-    def test_zero_norm_proposal_raises_with_best(self):
+    def test_zero_norm_proposal_raises(self):
         scorer = GaugeScorer(rung="hidden24", lam=0.0, thetas=THETAS, cache=self.cache)
         with self.assertRaises(ValueError):
-            scorer.score((0.0,) * 24, 1.0)
+            scorer.score((0.0,) * 24)
+        with self.assertRaises(ValueError):
+            scorer.decide((0.0,) * 24, 1.0)
 
 
 if __name__ == "__main__":

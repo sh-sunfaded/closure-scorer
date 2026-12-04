@@ -1,4 +1,4 @@
-# 仕様書: (C++)ゲージコアパッケージ(nichika-scorer) v0.3
+# 仕様書: (C++)ゲージコアパッケージ(nichika-scorer) v0.4
 
 2026-12-04作成。本repoの(SPEC.md)が実装仕様の正本であり、採決が起きるたびに第9節を書き換えて版を上げる。設計判断の経緯の恒久記録は(npu-paradigm)知識側が保持する(本書はその(v0.3)をrepoに置いたもの。以後の改版は本書が正本)。本書は単独で完結する。
 
@@ -62,10 +62,14 @@ scorer = nichika_scorer.GaugeScorer(
     thetas=(0.05, 0.1, 0.2, 0.4),
     cache=cache,                # nichika.build_opt_cacheの戻り値そのまま
 )
-score, cons_max, ratio_min = scorer.score(params, best=None)
+score, cons_max, ratio_min = scorer.score(params)
 # 戻りは(nichika.rungs)の(score)閉包と同一の意味論:
 #   ratio_min < 0.05 なら score=inf、それ以外は cons_max + lam*penalty
-# bestを渡すと案Aの早期棄却が働く(決定は変わらない)。
+# (score)は常に完全な3値を返す(早期棄却をしない)。黄金検収の照合対象はこの入口。
+score, cons_max, ratio_min = scorer.decide(params, best)
+# (decide)が案Aの早期棄却の入口(決定12)。(best)を下回る見込みが立った時点で打ち切り、
+# 受理されない提案では暫定値を返す(scoreはbest以上)。受理される提案は必ず完全な3値で、
+# 判定は(score)からの判定と変わらない。
 # ゼロノルムで(normalize)が失敗する提案は(ValueError)を投げる(nichikaと同じく棄却扱い)。
 ```
 
@@ -163,8 +167,8 @@ nichika-scorer/            # repo名
 
 - 狙い: 高速化第一弾の意味論を(C++)内部ループへ組み込む。
 - 対象: (nichika_scorer/_core.c)・(tests/test_early_reject.py)。
-- 変更: 掃引角1件ごとの打ち切り判定(第4節の2条件)。
-- 証明テスト: 同一提案列で(best)付きと(best)無しの出力が完全一致することを200提案で検査(決定不変の直接実証)。打ち切りが実際に起きる提案(高いスコア)を含める。
+- 変更: 掃引角1件ごとの打ち切り判定(第4節の2条件)。決定12により、打ち切りは(decide(params, best))の入口に分離し、(score(params))は常に完全な3値を返す。
+- 証明テスト: (decide)の受理判定が(score)からの判定と完全一致することを200提案で検査(決定不変の直接実証)。打ち切りが実際に起きる提案(高いスコア)を含め、打ち切った提案の(score)が(best)以上であること、(score)が打ち切らないこと、(decide)の打ち切り回数が観測できることを検査する。
 
 ### T6 駆動(high_optimize_fast)((L2))
 
@@ -218,6 +222,7 @@ nichika-scorer/            # repo名
 採決済み(2026-12-04):
 
 - 決定10: 層分離構成((L0)代数コア・(L1)ゲージ評価エンジン・(L2)nichikaアダプタ)と黄金検収ハーネスの道具化。汎用化の範囲はハーネスまで(防壁と再利用の当ては第2節)。
+- 決定12(2026-12-04・(T5)実装時): (score)と(decide)の分離。公開の(score(params))は常に完全な3値を返し(早期棄却をしない)、黄金検収の照合対象は(best)の有無で条件付けしない。打ち切りは(decide(params, best))に分離し、駆動はそちらを使う。棄却提案の暫定値は駆動の出力に現れず、受理提案は必ず全額計算なので(T6)の意味論に影響しない。打ち切り条件は第4節の2条件を字面どおり(順序も含めて)実装する。
 - 決定11: パッケージ名は(nichika-scorer)。責任の住所(nichika正本との黄金検収)と引き受ける機能(スコア評価)を名前が言う。repo名=(nichika-scorer)、import名=(nichika_scorer)、拡張=(nichika_scorer._core)。仮称(kagami)(鏡)、hisame、(sumire)は廃案。(PyPI)名の空きは公開採決時に確認する。
 - repoは公開で作成済み(本repo)。
 - 制作は(vibe CLI)を実機で使って(T1)から取り組む(2026-12-04指示)。
@@ -240,6 +245,7 @@ nichika-scorer/            # repo名
 
 ## 更新履歴
 
+- 2026-12-04 (v0.4): (T5)実装時の採決(決定12: (score)と(decide)の分離。(score)は常に完全な3値、(decide)が早期棄却の入口)を反映。第2節のAPIの注記と第6節(T5)の証明テストを書き換え、第9節に決定12を記録。あわせて第3節に(CPython)3.12以降の(sum)の意味論(Neumaierの補償和)の訂正を追記((T1)実装時に検出)。数値の中身・黄金値・(bit)同一契約の他の項目は(v0.3)から不変。
 - 2026-12-04 (v0.3): 命名の採決(決定11: パッケージ名=(nichika-scorer)、import名=(nichika_scorer)、拡張=(nichika_scorer._core)、repo名=(nichika-scorer)。仮称(kagami)・hisame・(sumire)は廃案)を反映。全節の仮称を書き換え、第9節の未決1を決定11へ解決。数値の中身・黄金値・(bit)同一契約・層構成は(v0.2)から不変。同日、(v0.3)を本repoの(SPEC.md)として配置(第0・5・9・10節をrepo向けに整え、経緯の恒久記録を(npu-paradigm)知識側へ明け渡した)。
 - 2026-12-04 (v0.2): 汎用化の採決(決定10: 層分離((L0)代数コア・(L1)ゲージ評価エンジン・(L2)nichikaアダプタ)と黄金検収ハーネスの道具化)を反映。第2節に層構成を新設し、第5節のパッケージ構成を層構成へ差し替え、第6節のタスクに層タグを付け((T7)をハーネス道具化へ)、第9節を採決状況へ改組。数値の中身・黄金値・(bit)同一契約(第3節)・ホットパスの正本仕様(第4節)は(v0.1)から不変。
 - 2026-12-04 (v0.1): 初版(決定7・8・9を受けた計画書として新設)。

@@ -890,22 +890,9 @@ int scorer_init(ScorerObject *self, PyObject *args, PyObject *kwds) {
     return 0;
 }
 
-// (score, cons_max, ratio_min)を返す。ガードは(ratio_min < 下限)で(inf)。
-PyObject *scorer_score(ScorerObject *self, PyObject *args) {
-    PyObject *oparams;
-    PyObject *obest = Py_None;
-    if (!PyArg_ParseTuple(args, "O|O:score", &oparams, &obest)) {
-        return nullptr;
-    }
-    double best = INFINITY;
-    int has_best = 0;
-    if (obest != Py_None) {
-        best = PyFloat_AsDouble(obest);
-        if (best == -1.0 && PyErr_Occurred() != nullptr) {
-            return nullptr;
-        }
-        has_best = 1;
-    }
+// スコア計算の本体。(early)が1のときだけ(SPEC)第4節の2条件で打ち切る。
+// (early)=0は常に完全な3値((score, cons_max, ratio_min))を返す。
+PyObject *scorer_compute(ScorerObject *self, PyObject *oparams, int early, double best) {
     std::vector<double> params;
     if (!parse_doubles(oparams, params, "score: params")) {
         return nullptr;
@@ -949,18 +936,16 @@ PyObject *scorer_score(ScorerObject *self, PyObject *args) {
         const double ratio = median_sorted(self->ratio_vals, ng);
         cons_max = cons > cons_max ? cons : cons_max;
         ratio_min = ratio < ratio_min ? ratio : ratio_min;
-        // 早期棄却(案(A))。(best)を渡された場合だけ、掃引角を1つ処理するごとに打ち切る。
-        // 暫定の(cons_max)は単調非減少、(ratio_min)は単調非増加なので、
-        // どちらの打ち切りも受理判定を変えない((SPEC)第4節)。
-        if (has_best) {
+        // 早期棄却(案(A))。(SPEC)第4節の2条件を順に判定する。
+        // (1) 暫定の(ratio_min)が下限未満 → ガード判定は変わらない。
+        // (2) 暫定の(cons_max + lam*penalty)が(best)以上 → 受理判定は変わらない。
+        if (early) {
             if (ratio_min < NONTRIVIAL_RATIO_FLOOR) {
-                // ガード判定が確定した(以降の掃引角で(inf)より良くはならない)。
                 self->aborts += 1;
                 return Py_BuildValue("(ddd)", INFINITY, cons_max, ratio_min);
             }
             const double partial = cons_max + self->lam * pen;
             if (partial >= best) {
-                // 最終値も(partial)以上なので(best)を下回らない(受理されない)。
                 self->aborts += 1;
                 return Py_BuildValue("(ddd)", partial, cons_max, ratio_min);
             }
@@ -970,6 +955,25 @@ PyObject *scorer_score(ScorerObject *self, PyObject *args) {
     return Py_BuildValue("(ddd)", score, cons_max, ratio_min);
 }
 
+// (score): 常に完全な3値を返す(早期棄却をしない)。黄金検収の照合対象。
+PyObject *scorer_score(ScorerObject *self, PyObject *args) {
+    PyObject *oparams;
+    if (!PyArg_ParseTuple(args, "O:score", &oparams)) {
+        return nullptr;
+    }
+    return scorer_compute(self, oparams, 0, INFINITY);
+}
+
+// (decide): 受理判定のための入口。(best)を下回る見込みが立った時点で打ち切る。
+PyObject *scorer_decide(ScorerObject *self, PyObject *args) {
+    PyObject *oparams;
+    double best;
+    if (!PyArg_ParseTuple(args, "Od:decide", &oparams, &best)) {
+        return nullptr;
+    }
+    return scorer_compute(self, oparams, 1, best);
+}
+
 // 打ち切りが起きた回数(検査の観察点。値の意味論には関与しない)。
 PyObject *scorer_aborts(ScorerObject *self, PyObject *) {
     return PyLong_FromSsize_t(self->aborts);
@@ -977,7 +981,9 @@ PyObject *scorer_aborts(ScorerObject *self, PyObject *) {
 
 PyMethodDef scorer_methods[] = {
     {"score", reinterpret_cast<PyCFunction>(scorer_score), METH_VARARGS,
-     "score(params, best=None) -> (score, cons_max, ratio_min)"},
+     "score(params) -> (score, cons_max, ratio_min)(常に完全な3値)"},
+    {"decide", reinterpret_cast<PyCFunction>(scorer_decide), METH_VARARGS,
+     "decide(params, best) -> (score, cons_max, ratio_min)(早期棄却あり)"},
     {"aborts", reinterpret_cast<PyCFunction>(scorer_aborts), METH_NOARGS, "早期棄却が起きた回数。"},
     {nullptr, nullptr, 0, nullptr},
 };

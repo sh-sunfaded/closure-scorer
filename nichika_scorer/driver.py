@@ -120,7 +120,7 @@ def high_optimize_fast(f, *, rung: str, lam: float = 0.0, thetas=DEFAULT_THETAS,
         step = max(SIGMA_FLOOR, sigma * (0.5 ** (i / SIGMA_HALFLIFE)))
         cand = tuple(c + rng.gauss(0.0, step) for c in params)
         try:
-            s, cons, ratio = scorer.score(cand, best)
+            s, cons, ratio = scorer.decide(cand, best)
         except ValueError:
             continue
         if s < best:

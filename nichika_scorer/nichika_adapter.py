@@ -75,13 +75,22 @@ class GaugeScorer:
             identity=identity_params(rung),
         )
 
-    def score(self, params, best=None):
-        """(score, cons_max, ratio_min)を返す。意味論は(rungs.high_optimize)の(score)閉包と同じ。
+    def score(self, params):
+        """(score, cons_max, ratio_min)を返す。常に完全な3値(早期棄却をしない)。
 
-        (ratio_min < 0.05)なら(score)は(inf)。それ以外は(cons_max + lam*penalty)。
-        ゼロノルムで(normalize)が失敗する提案は(ValueError)を送出する(棄却扱い)。
+        意味論は(rungs.high_optimize)の(score)閉包と同じ。(ratio_min < 0.05)なら(score)は(inf)、
+        それ以外は(cons_max + lam*penalty)。ゼロノルムで(normalize)が失敗する提案は
+        (ValueError)を送出する(棄却扱い)。黄金検収の照合対象はこの入口。
         """
-        return self._core.score(tuple(params), best)
+        return self._core.score(tuple(params))
+
+    def decide(self, params, best):
+        """受理判定のための入口。(best)を下回る見込みが立った時点で打ち切る((SPEC)第4節)。
+
+        受理されない提案では暫定値を返す((score)は(best)以上)。受理される提案は必ず
+        全掃引角を回すので、(score)と同じ完全な3値になる。判定は(score)からの判定と変わらない。
+        """
+        return self._core.decide(tuple(params), float(best))
 
     def aborts(self) -> int:
         """早期棄却が起きた回数(検査の観察点。意味論には関与しない)。"""
