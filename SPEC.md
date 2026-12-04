@@ -148,6 +148,7 @@ nichika-scorer/            # repo名
 - 対象: (nichika_scorer/layers.py)・(nichika_scorer/_core.c)・(tests/test_kappa_golden.py)。
 - 変更: (affine20)・単隠れ・2層の3様式の宣言データ(layers.py)と評価部を実装する((nichika_scorer.kappa_eval(spec, params, u))。段名での呼び出しは(nichika)の8段の初期値セット経由)。
 - 証明テスト: 全8段×{恒等パラメータ、乱数パラメータ}×乱数u 100件で(nichika.rungs.make_kappa)と完全一致。恒等パラメータは出力が入力と完全一致((ReLU)対の正確性)。2層段は層の順序(層1→層2)を、(x2)でない段は1層を検査。
+- 訂正((T2)実装時・2026-12-04): 恒等パラメータの出力は各層が(normalize)を挟むため、1層段は(normalize(u))、2層段は(normalize(normalize(u)))に一致する(「入力と完全一致」はこの正規化の分だけ厳密には成り立たない)。検査は層の数に合わせ、正本との一致を同時に要求する。
 
 ### T3 スコア部品(一貫性・較正比・中央値)((L0)(L1))
 
