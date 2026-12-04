@@ -74,11 +74,10 @@ jobs:
         env:
           NICHIKA_PATH: ${{ github.workspace }}/../nichika
         run: .venv/bin/python scripts/golden_preflight.py --json /tmp/preflight.json
-      - name: フルプロトコルの正本比較(反復800)
+      - name: フルプロトコルの正本比較(反復800・(λ)0の4段)
         env:
           NICHIKA_PATH: ${{ github.workspace }}/../nichika
-          NICHIKA_SCORER_FULL: "1"
-        run: .venv/bin/python -m unittest tests.test_harness_golden -v
+        run: .venv/bin/python scripts/golden_preflight.py --reference --lambdas 0 --json /tmp/preflight-reference.json
       - name: 性能計測(部品の評価50回と駆動800反復)
         env:
           NICHIKA_PATH: ${{ github.workspace }}/../nichika
@@ -88,4 +87,5 @@ jobs:
           name: reports
           path: |
             /tmp/preflight.json
+            /tmp/preflight-reference.json
             /tmp/bench.json
