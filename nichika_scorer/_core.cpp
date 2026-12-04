@@ -719,8 +719,266 @@ PyObject *py_identity_distance(PyObject *, PyObject *args) {
         identity_distance_flat(params.data(), identity.data(), static_cast<Py_ssize_t>(params.size())));
 }
 
+// ---- (L2) スコア評価器(キャッシュ保持・反復呼び出し) ----
+
+// 較正比ガードの下限(凍結定数)。(L2)のピン留めと同じ値であることをテストで突き合わせる。
+const double NONTRIVIAL_RATIO_FLOOR = 0.05;
+
+// 群(gamma)1件分の一貫性と較正比。中心(t)は1回だけ求め、両方に同じ(bit)を使う。
+int group_values(const double *flat, Py_ssize_t n, double theta, double *cons, double *ratio) {
+    double t[4];
+    if (!mean_of_quats(flat, n, t)) {
+        return 0;
+    }
+    std::vector<double> dists(static_cast<size_t>(n));
+    for (Py_ssize_t i = 0; i < n; ++i) {
+        dists[static_cast<size_t>(i)] = quat_dist(flat + 4 * i, t);
+    }
+    std::sort(dists.begin(), dists.end());
+    double disp = median_sorted(dists.data(), n);
+    double radius = quat_dist(t, UNIT_QUAT);
+    *cons = disp / (radius + EPS);
+    *ratio = radius / calib_denom(theta);
+    return 1;
+}
+
+// ゲージ評価器。キャッシュを平坦な倍精度列として保持し、1提案ごとに(score)を呼ぶ。
+typedef struct {
+    PyObject_HEAD
+    int form;
+    int n_layers;
+    int layer_h[2];
+    Py_ssize_t n_params;
+    double *identity;
+    int n_thetas;
+    double *thetas;
+    Py_ssize_t *n_gammas;
+    Py_ssize_t n_pairs;
+    double lam;
+    Py_buffer pairs;
+    int has_pairs;
+    double *deltas;
+    double *cons_vals;
+    double *ratio_vals;
+} ScorerObject;
+
+void scorer_dealloc(ScorerObject *self) {
+    if (self->has_pairs) {
+        PyBuffer_Release(&self->pairs);
+        self->has_pairs = 0;
+    }
+    free(self->identity);
+    free(self->thetas);
+    free(self->n_gammas);
+    free(self->deltas);
+    free(self->cons_vals);
+    free(self->ratio_vals);
+    Py_TYPE(self)->tp_free(reinterpret_cast<PyObject *>(self));
+}
+
+int scorer_init(ScorerObject *self, PyObject *args, PyObject *kwds) {
+    static const char *keys[] = {"form", "layers", "lam", "thetas", "n_gammas",
+                                "n_pairs", "pairs", "identity", nullptr};
+    const char *form = nullptr;
+    PyObject *olayers = nullptr;
+    double lam = 0.0;
+    PyObject *otheta = nullptr;
+    PyObject *ongammas = nullptr;
+    Py_ssize_t n_pairs = 0;
+    PyObject *opairs = nullptr;
+    PyObject *oidentity = nullptr;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "sOdOOnOO:Scorer", const_cast<char **>(keys), &form, &olayers,
+                                     &lam, &otheta, &ongammas, &n_pairs, &opairs, &oidentity)) {
+        return -1;
+    }
+    int form_id = parse_form(form);
+    if (form_id < 0) {
+        return -1;
+    }
+    int layer_h[2] = {0, 0};
+    int n_layers = 0;
+    if (!parse_layers(olayers, layer_h, &n_layers)) {
+        return -1;
+    }
+    std::vector<double> identity;
+    if (!parse_doubles(oidentity, identity, "identity")) {
+        return -1;
+    }
+    // 形状の検証は恒等パラメータが組めるかで行う。
+    Gauge probe;
+    if (!gauge_build(&probe, form_id, form_id == FORM_AFFINE ? nullptr : layer_h,
+                     form_id == FORM_AFFINE ? 0 : n_layers, identity.data(),
+                     static_cast<Py_ssize_t>(identity.size()))) {
+        return -1;
+    }
+    std::vector<double> thetas;
+    if (!parse_doubles(otheta, thetas, "thetas")) {
+        return -1;
+    }
+    PyObject *seq = PySequence_Fast(ongammas, "n_gammas");
+    if (seq == nullptr) {
+        return -1;
+    }
+    Py_ssize_t n_thetas = PySequence_Fast_GET_SIZE(seq);
+    if (n_thetas <= 0 || n_thetas != static_cast<Py_ssize_t>(thetas.size())) {
+        Py_DECREF(seq);
+        PyErr_SetString(PyExc_ValueError, "Scorer: thetas and n_gammas must be non-empty and of equal length");
+        return -1;
+    }
+    std::vector<Py_ssize_t> n_gammas(static_cast<size_t>(n_thetas));
+    Py_ssize_t max_gammas = 0;
+    Py_ssize_t total_groups = 0;
+    PyObject **items = PySequence_Fast_ITEMS(seq);
+    for (Py_ssize_t i = 0; i < n_thetas; ++i) {
+        Py_ssize_t ng = PyLong_AsSsize_t(items[i]);
+        if (ng == -1 && PyErr_Occurred() != nullptr) {
+            Py_DECREF(seq);
+            return -1;
+        }
+        if (ng <= 0) {
+            Py_DECREF(seq);
+            PyErr_SetString(PyExc_ValueError, "Scorer: n_gammas must be positive");
+            return -1;
+        }
+        n_gammas[static_cast<size_t>(i)] = ng;
+        total_groups += ng;
+        max_gammas = ng > max_gammas ? ng : max_gammas;
+    }
+    Py_DECREF(seq);
+    if (n_pairs <= 0) {
+        PyErr_SetString(PyExc_ValueError, "Scorer: n_pairs must be positive");
+        return -1;
+    }
+    if (PyObject_GetBuffer(opairs, &self->pairs, PyBUF_SIMPLE) < 0) {
+        return -1;
+    }
+    self->has_pairs = 1;
+    Py_ssize_t need = total_groups * n_pairs * 8 * static_cast<Py_ssize_t>(sizeof(double));
+    if (self->pairs.len != need) {
+        PyErr_Format(PyExc_ValueError, "Scorer: cache buffer size %zd does not match %zd", self->pairs.len, need);
+        return -1;
+    }
+    self->form = form_id;
+    self->n_layers = n_layers;
+    self->layer_h[0] = layer_h[0];
+    self->layer_h[1] = layer_h[1];
+    self->n_params = static_cast<Py_ssize_t>(identity.size());
+    self->n_thetas = static_cast<int>(n_thetas);
+    self->n_pairs = n_pairs;
+    self->lam = lam;
+    self->identity = static_cast<double *>(malloc(sizeof(double) * identity.size()));
+    self->thetas = static_cast<double *>(malloc(sizeof(double) * thetas.size()));
+    self->n_gammas = static_cast<Py_ssize_t *>(malloc(sizeof(Py_ssize_t) * n_gammas.size()));
+    self->deltas = static_cast<double *>(malloc(sizeof(double) * 4 * static_cast<size_t>(n_pairs)));
+    self->cons_vals = static_cast<double *>(malloc(sizeof(double) * static_cast<size_t>(max_gammas)));
+    self->ratio_vals = static_cast<double *>(malloc(sizeof(double) * static_cast<size_t>(max_gammas)));
+    if (self->identity == nullptr || self->thetas == nullptr || self->n_gammas == nullptr ||
+        self->deltas == nullptr || self->cons_vals == nullptr || self->ratio_vals == nullptr) {
+        PyErr_NoMemory();
+        return -1;
+    }
+    for (size_t i = 0; i < identity.size(); ++i) {
+        self->identity[i] = identity[i];
+    }
+    for (size_t i = 0; i < thetas.size(); ++i) {
+        self->thetas[i] = thetas[i];
+    }
+    for (size_t i = 0; i < n_gammas.size(); ++i) {
+        self->n_gammas[i] = n_gammas[i];
+    }
+    return 0;
+}
+
+// (score, cons_max, ratio_min)を返す。ガードは(ratio_min < 下限)で(inf)。
+PyObject *scorer_score(ScorerObject *self, PyObject *args) {
+    PyObject *oparams;
+    PyObject *obest = Py_None;
+    if (!PyArg_ParseTuple(args, "O|O:score", &oparams, &obest)) {
+        return nullptr;
+    }
+    double best = INFINITY;
+    if (obest != Py_None) {
+        best = PyFloat_AsDouble(obest);
+        if (best == -1.0 && PyErr_Occurred() != nullptr) {
+            return nullptr;
+        }
+    }
+    std::vector<double> params;
+    if (!parse_doubles(oparams, params, "score: params")) {
+        return nullptr;
+    }
+    if (static_cast<Py_ssize_t>(params.size()) != self->n_params) {
+        PyErr_Format(PyExc_ValueError, "score: invalid number of parameters (%zu, expected %zd)", params.size(),
+                     self->n_params);
+        return nullptr;
+    }
+    Gauge g;
+    if (!gauge_build(&g, self->form, self->form == FORM_AFFINE ? nullptr : self->layer_h,
+                     self->form == FORM_AFFINE ? 0 : self->n_layers, params.data(), self->n_params)) {
+        return nullptr;
+    }
+    const double pen = identity_distance_flat(params.data(), self->identity, self->n_params);
+    double cons_max = 0.0;
+    double ratio_min = INFINITY;
+    const double *ptr = static_cast<const double *>(self->pairs.buf);
+    for (int ti = 0; ti < self->n_thetas; ++ti) {
+        const Py_ssize_t ng = self->n_gammas[ti];
+        for (Py_ssize_t gi = 0; gi < ng; ++gi) {
+            for (Py_ssize_t pi = 0; pi < self->n_pairs; ++pi) {
+                double k1[4];
+                double k2[4];
+                double iv[4];
+                if (!gauge_apply(&g, ptr, k1) || !gauge_apply(&g, ptr + 4, k2)) {
+                    return nullptr;
+                }
+                quat_inv(k2, iv);
+                quat_mul(k1, iv, self->deltas + 4 * pi);
+                ptr += 8;
+            }
+            if (!group_values(self->deltas, self->n_pairs, self->thetas[ti], &self->cons_vals[gi],
+                              &self->ratio_vals[gi])) {
+                return nullptr;
+            }
+        }
+        std::sort(self->cons_vals, self->cons_vals + ng);
+        std::sort(self->ratio_vals, self->ratio_vals + ng);
+        const double cons = median_sorted(self->cons_vals, ng);
+        const double ratio = median_sorted(self->ratio_vals, ng);
+        cons_max = cons > cons_max ? cons : cons_max;
+        ratio_min = ratio < ratio_min ? ratio : ratio_min;
+    }
+    const double score = ratio_min < NONTRIVIAL_RATIO_FLOOR ? INFINITY : cons_max + self->lam * pen;
+    return Py_BuildValue("(ddd)", score, cons_max, ratio_min);
+}
+
+PyMethodDef scorer_methods[] = {
+    {"score", reinterpret_cast<PyCFunction>(scorer_score), METH_VARARGS,
+     "score(params, best=None) -> (score, cons_max, ratio_min)"},
+    {nullptr, nullptr, 0, nullptr},
+};
+
+PyType_Slot scorer_slots[] = {
+    {Py_tp_init, reinterpret_cast<void *>(scorer_init)},
+    {Py_tp_dealloc, reinterpret_cast<void *>(scorer_dealloc)},
+    {Py_tp_methods, reinterpret_cast<void *>(scorer_methods)},
+    {0, nullptr},
+};
+
+PyType_Spec scorer_spec = {
+    "nichika_scorer._core.Scorer",
+    sizeof(ScorerObject),
+    0,
+    Py_TPFLAGS_DEFAULT,
+    scorer_slots,
+};
+
+PyObject *py_ratio_floor(PyObject *, PyObject *) {
+    return PyFloat_FromDouble(NONTRIVIAL_RATIO_FLOOR);
+}
+
 PyMethodDef module_methods[] = {
     {"qmul", py_qmul, METH_VARARGS, "(quat.qmul)の(bit)同一実装。"},
+    {"ratio_floor", py_ratio_floor, METH_NOARGS, "較正比ガードの下限((_core)の凍結定数)。"},
     {"qconj", py_qconj, METH_VARARGS, "(quat.qconj)の(bit)同一実装。"},
     {"qnorm", py_qnorm, METH_VARARGS, "(quat.qnorm)の(bit)同一実装。"},
     {"qinv", py_qinv, METH_VARARGS, "(quat.qinv)の(bit)同一実装。"},
@@ -751,4 +1009,20 @@ PyModuleDef module_def = {
 
 }  // namespace
 
-PyMODINIT_FUNC PyInit__core(void) { return PyModule_Create(&module_def); }
+PyMODINIT_FUNC PyInit__core(void) {
+    PyObject *module = PyModule_Create(&module_def);
+    if (module == nullptr) {
+        return nullptr;
+    }
+    PyObject *scorer = PyType_FromSpec(&scorer_spec);
+    if (scorer == nullptr) {
+        Py_DECREF(module);
+        return nullptr;
+    }
+    if (PyModule_AddObject(module, "Scorer", scorer) < 0) {
+        Py_DECREF(scorer);
+        Py_DECREF(module);
+        return nullptr;
+    }
+    return module;
+}
