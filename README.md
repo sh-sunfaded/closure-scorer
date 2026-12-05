@@ -25,10 +25,10 @@
 ## 現在の状態
 
 - 仕様は **(v0.6)** で確定(2026-12-05。(pip)配布の採決=決定18と(golden_preflight)の(sys.path)修正の採決=決定19を反映)。
-- **実装は(T1)〜(T8)完了。(T9)は本人の知識側への反映待ち**。公開面の意味論は(SPEC.md)どおり。
-- **(PyPI)公開**(決定18)。配布名(nichika-scorer)、版(0.1.0)から、配布物は(sdist)のみ。
-  タグ(v*)の(push)で(publish.yml)が発火し、(sdist)のビルド、配布物からの黄金試験、
-  (twine check)、(Trusted Publishing)を1本で回す。
+- **実装は(T1)〜(T9)完了**(2026-12-05に知識側へ反映済み)。公開面の意味論は(SPEC.md)どおり。
+- **(PyPI)へ版(0.1.0)を公開済み**(2026-12-05、決定18)。配布名(nichika-scorer)、配布物は(sdist)のみ。
+  掲載ページは https://pypi.org/project/nichika-scorer/ 。タグ(v*)の(push)で(publish.yml)が発火し、
+  (sdist)のビルド、配布物からの黄金試験、(twine check)、(Trusted Publishing)を1本で回す。
 - 黄金試験は機械毎に走らせる((bit)同一はクロスプラットフォームでは保証しない)。
   (CI)(ubuntu-latest)は縮小プロトコルを常時、フルプロトコルは(workflow_dispatch)で実行する。
 
@@ -50,6 +50,16 @@ pip install nichika-scorer
 **機械差の注意**: (bit)同一は機械毎の性質であり、配布物の数値は導入機械で黄金試験を
 走らせるまで保証されない((SPEC.md)第3節・第7節)。(tests)と(scripts)は(sdist)にも
 同梱している((MANIFEST.in))。黄金検収の手順は下の「(devhost)(実機)での手順」と同じである。
+
+**(PyPI)配布物での往復検証**: (pip)で導入した配布物そのものを照合するには、導入済みの(python)で
+本(repo)の(scripts/golden_preflight.py)を走らせる。(golden_preflight)は(repo)の根を(sys.path)の
+末尾へ足すだけなので(決定19)、(pip)導入済みの(nichika_scorer)がそのまま照合対象になる。
+
+```
+python3 -m venv .venv-pypi
+.venv-pypi/bin/pip install nichika-scorer
+.venv-pypi/bin/python scripts/golden_preflight.py
+```
 
 (repo)からの導入・開発用のローカルビルドは次のとおり。
 
@@ -198,11 +208,12 @@ MANIFEST.in           (sdist)の同梱物の追加分((SPEC.md)・(tests)・(scr
 
 (NixOS)の実機で(venv)を作り、ローカルビルドして検収を回す手順。
 
-1. 正本(nichika)を本(repo)の隣に(clone)する(テストの(import)用)。
+1. 正本(nichika)を本(repo)の隣に(clone)する(テストの(import)用。固定(rev)は(ci.yml)・
+   (publish.yml)と同じ)。
 
 ```
 git clone https://github.com/sh-sunfaded/nichika.git ../nichika
-git -C ../nichika checkout ff942a1
+git -C ../nichika checkout 5788b63b
 ```
 
 2. (venv)を作り、編集可能モードでビルドする((CPython)開発ヘッダが入った(python)を使う)。
