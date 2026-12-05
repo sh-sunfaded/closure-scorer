@@ -18,7 +18,8 @@ import os
 import random
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+# 導入済みパッケージを覆い隠さないため、本(repo)の根は末尾に足す(決定19)。
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 _NICHIKA = os.environ.get("NICHIKA_PATH") or os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "..", "nichika"
 )
