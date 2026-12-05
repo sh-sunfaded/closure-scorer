@@ -8,8 +8,9 @@ on:
     tags: ["v*"]
 
 env:
-  # 黄金検収の相手(正本)の固定。(ci.yml)と同じ(SPEC)第4節の仕様作成時点の(tip)。
-  NICHIKA_REV: ff942a19492c3cfee61d71e67c719411c858434d
+  # 黄金検収の相手(正本)の固定。(ci.yml)と同じ正本の(案(A))+(案(B))の実装後の(tip)。
+  # ((_score_parts)が3値目に早期棄却の有無を返す版。それ以前は2値。)
+  NICHIKA_REV: 5788b63b553d0ffa7d24a6f26d8628ea13e63f8f
 
 jobs:
   sdist:
