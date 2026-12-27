@@ -388,17 +388,27 @@ int gauge_build(Gauge *g, int form, const int *layer_h, int n_layers, const doub
     g->form = form;
     g->n_layers = 0;
     if (form == FORM_AFFINE) {
-        if (layer_h != nullptr || n_layers != 0 || n_params != 20) {
-            PyErr_Format(PyExc_ValueError, "affine gauge: invalid number of parameters (%zd, expected 20)", n_params);
+        if (layer_h != nullptr || n_layers != 0 ||
+            (n_params != 12 && n_params != 14 && n_params != 18 && n_params != 20)) {
+            PyErr_Format(PyExc_ValueError,
+                         "affine gauge: invalid number of parameters (%zd, expected 12, 14, 18, or 20)",
+                         n_params);
             return 0;
         }
+        // 補間段は(affine20)の先頭(prefix)だけを受け、残りを恒等の尾部で補う。
+        // 供給された成分だけを上書きするので、既存20段の値と演算順序は変わらない。
         for (int i = 0; i < 4; ++i) {
             for (int j = 0; j < 4; ++j) {
-                g->A[i][j] = params[4 * i + j];
+                g->A[i][j] = i == j ? 1.0 : 0.0;
             }
+            g->b[i] = 0.0;
         }
-        for (int i = 0; i < 4; ++i) {
-            g->b[i] = params[16 + i];
+        for (Py_ssize_t k = 0; k < n_params; ++k) {
+            if (k < 16) {
+                g->A[k / 4][k % 4] = params[k];
+            } else {
+                g->b[k - 16] = params[k];
+            }
         }
         return 1;
     }
