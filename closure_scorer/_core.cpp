@@ -1,4 +1,4 @@
-// (L0) 代数コアの実体(四元数)。正本は(nichika/quat.py)の字面であり、
+// (L0) 代数コアの実体(四元数)。正本は(closure_probe/quat.py)の字面であり、
 // 演算順序を1つも変えない((SPEC)第3節)。(FMA)の合同はビルド旗(-ffp-contract=off)で禁じる。
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
@@ -388,17 +388,28 @@ int gauge_build(Gauge *g, int form, const int *layer_h, int n_layers, const doub
     g->form = form;
     g->n_layers = 0;
     if (form == FORM_AFFINE) {
-        if (layer_h != nullptr || n_layers != 0 || n_params != 20) {
-            PyErr_Format(PyExc_ValueError, "affine gauge: invalid number of parameters (%zd, expected 20)", n_params);
+        if (layer_h != nullptr || n_layers != 0 ||
+            (n_params != 12 && n_params != 14 && n_params != 18 && n_params != 20)) {
+            PyErr_Format(PyExc_ValueError,
+                         "affine gauge: invalid number of parameters (%zd, expected 12, 14, 18, or 20)",
+                         n_params);
             return 0;
         }
+        // 補間段は(affine20)の先頭(prefix)だけを受け、残りを恒等の尾部で補う。
+        // 供給された成分だけを上書きする。(affine20)では全成分を上書きするので、
+        // 従来の値と演算順序は変わらない。
         for (int i = 0; i < 4; ++i) {
             for (int j = 0; j < 4; ++j) {
-                g->A[i][j] = params[4 * i + j];
+                g->A[i][j] = i == j ? 1.0 : 0.0;
             }
+            g->b[i] = 0.0;
         }
-        for (int i = 0; i < 4; ++i) {
-            g->b[i] = params[16 + i];
+        for (Py_ssize_t k = 0; k < n_params; ++k) {
+            if (k < 16) {
+                g->A[k / 4][k % 4] = params[k];
+            } else {
+                g->b[k - 16] = params[k];
+            }
         }
         return 1;
     }
@@ -996,7 +1007,7 @@ PyType_Slot scorer_slots[] = {
 };
 
 PyType_Spec scorer_spec = {
-    "nichika_scorer._core.Scorer",
+    "closure_scorer._core.Scorer",
     sizeof(ScorerObject),
     0,
     Py_TPFLAGS_DEFAULT,
@@ -1028,7 +1039,7 @@ PyMethodDef module_methods[] = {
 
 PyModuleDef module_def = {
     PyModuleDef_HEAD_INIT,
-    "nichika_scorer._core",
+    "closure_scorer._core",
     "(L0)(L1)の(C++)本体((bit)同一契約)。",
     -1,
     module_methods,
@@ -1057,3 +1068,4 @@ PyMODINIT_FUNC PyInit__core(void) {
     }
     return module;
 }
+

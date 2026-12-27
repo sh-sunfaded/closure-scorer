@@ -9,10 +9,10 @@ import random
 import struct
 import unittest
 
-from nichika_scorer import layers
-from nichika_scorer.nichika_adapter import GaugeScorer
+from closure_scorer import layers
+from closure_scorer.closure_probe_adapter import GaugeScorer
 
-import _nichika
+import _closure_probe
 
 THETAS = (0.05, 0.1, 0.2, 0.4)
 OPT_N_X = 5
@@ -24,7 +24,7 @@ STEPS = (0.02, 0.15, 0.6)
 
 
 def setUpModule():
-    _nichika.require()
+    _closure_probe.require()
 
 
 def _pack3(vals) -> bytes:
@@ -37,8 +37,8 @@ def _pack1(val) -> bytes:
 
 def distorted_subject(seed: int = 123, scale: float = 0.1):
     """既知の同族歪み(実アフィン)を施した被験体((M1-g)予備実測と同じ作り)。"""
-    from nichika.rungs import identity_params, make_kappa
-    from nichika.subjects import ExactProductSubject
+    from closure_probe.rungs import identity_params, make_kappa
+    from closure_probe.subjects import ExactProductSubject
 
     rng = random.Random(seed)
     params = tuple(p + rng.gauss(0.0, scale) for p in identity_params("affine20"))
@@ -52,7 +52,7 @@ def distorted_subject(seed: int = 123, scale: float = 0.1):
 
 
 def reduced_cache():
-    from nichika.rungs import build_opt_cache
+    from closure_probe.rungs import build_opt_cache
 
     return build_opt_cache(
         distorted_subject(), thetas=THETAS, opt_n_x=OPT_N_X, opt_n_g=OPT_N_G, seed=CACHE_SEED, mode="product"

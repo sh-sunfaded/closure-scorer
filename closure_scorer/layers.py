@@ -1,20 +1,24 @@
 """(L1) ゲージ評価エンジンの層の宣言データ。(SPEC)第2節・第6節(T2)。
 
-段名はデータに降格し、(nichika)の8段は宣言の初期値セットの1つとして持つ。
+段名はデータに降格し、(closure_probe)の11段は宣言の初期値セットの1つとして持つ。
 データで差し替えられるのは構成(様式と層幅)だけで、演算の順序や畳み込みの向きは
-正本どおり固定((_core)側)。(L0)と同様、この層は(nichika)への言及を持たない。
+正本どおり固定((_core)側)。(L0)と同様、この層は(closure_probe)への言及を持たない。
 """
 from . import _core
 
-# 様式: (affine)=実アフィン写像((A)・(u) + (b)、20パラメータ)、(hidden)=単隠れ四元数層。
+# 様式: (affine)=実アフィン写像((A)・(u) + (b)、12/14/18/20パラメータ)、(hidden)=単隠れ四元数層。
 # (hidden)の隠れ(unit)は(w, c, v)の(3x4)成分=12個、層幅(h)で(12h)個。
 AFFINE = "affine"
 HIDDEN = "hidden"
 UNIT_PARAMS = 12
 AFFINE_PARAMS = 20
 
-# (nichika/rungs.py)の8段の初期値セット(総パラメータ数は正本の(PARAMS_BY_RUNG)と同じ)。
+# (closure_probe/rungs.py)の11段の初期値セット(総パラメータ数は正本の(PARAMS_BY_RUNG)と同じ)。
+# 補間3段は(affine20)ベクトルの先頭だけを自由成分とし、残りを恒等の値へ固定する。
 RUNG_SPECS = {
+    "linear12": {"form": AFFINE, "layers": (), "params": 12},
+    "linear14": {"form": AFFINE, "layers": (), "params": 14},
+    "affine18": {"form": AFFINE, "layers": (), "params": 18},
     "affine20": {"form": AFFINE, "layers": (), "params": 20},
     "hidden24": {"form": HIDDEN, "layers": (2,), "params": 24},
     "hidden48": {"form": HIDDEN, "layers": (4,), "params": 48},
@@ -58,7 +62,8 @@ def identity_params(rung: str) -> tuple:
         for i in range(4):
             for j in range(4):
                 rows.append(1.0 if i == j else 0.0)
-        return tuple(rows) + ZERO4
+        full = tuple(rows) + ZERO4
+        return full[: spec["params"]]
     out = []
     for h in spec["layers"]:
         out.extend(IDENTITY + ZERO4 + IDENTITY)

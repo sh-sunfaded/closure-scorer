@@ -1,4 +1,4 @@
-"""(L2) (nichika)アダプタ。キャッシュの(dict)形式・(score)閉包の意味論・プロトコル定数のピン留め。
+"""(L2) (closure_probe)アダプタ。キャッシュの(dict)形式・(score)閉包の意味論・プロトコル定数のピン留め。
 
 汎用化しない層である((SPEC)第2節)。プロトコル定数をデータ渡しにすると間違って変えられるので、
 ここでピン留めし、(_core)側の凍結定数と一致することをテストで突き合わせる。
@@ -8,7 +8,7 @@ from array import array
 from . import _core
 from .layers import identity_params, rung_spec
 
-# プロトコル定数のピン留め。(nichika)の(measure.py)(verdict.py)(capacity.py)(rungs.py)と同じ値。
+# プロトコル定数のピン留め。(closure_probe)の(measure.py)(verdict.py)(capacity.py)(rungs.py)と同じ値。
 EPS = 1e-9
 DEFAULT_THETAS = (0.05, 0.1, 0.2, 0.4)
 NONTRIVIAL_RATIO_FLOOR = 0.05

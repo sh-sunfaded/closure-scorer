@@ -2,7 +2,7 @@
 
 (rungs.high_optimize)と同じ引数と戻りを持つ。数値の集中箇所((kappa)適用とスコア集計)だけを
 (C++)へ委ね、乱数と制御は(python)に残す((SPEC)第2節)。キャッシュの構築も(python)である
-((build_opt_cache)の意味論は(nichika/rungs.py)の写し)。
+((build_opt_cache)の意味論は(closure_probe/rungs.py)の写し)。
 """
 import math
 import random
@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from . import _core
 from .layers import identity_params
-from .nichika_adapter import DEFAULT_THETAS, IDENTITY_QUAT, SIGMA_FLOOR, SIGMA_HALFLIFE, GaugeScorer
+from .closure_probe_adapter import DEFAULT_THETAS, IDENTITY_QUAT, SIGMA_FLOOR, SIGMA_HALFLIFE, GaugeScorer
 
 # 零軸の閾値((quat.perturb)の字面)と、次元の数。
 AXIS_FLOOR = 1e-12

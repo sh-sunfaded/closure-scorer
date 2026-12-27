@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "nichika-scorer"
+name = "closure-scorer"
 version = "0.1.0"
 description = "(bit)同一のゲージ評価器。焼きなましのスコア計算を(C++)で置き換える。"
 readme = "README.md"
@@ -20,7 +20,7 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/sh-sunfaded/nichika-scorer"
+Homepage = "https://github.com/sh-sunfaded/closure-scorer"
 
 [tool.setuptools]
-packages = ["nichika_scorer"]
+packages = ["closure_scorer"]

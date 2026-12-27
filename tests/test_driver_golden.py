@@ -1,7 +1,7 @@
 """(T6) 駆動(high_optimize_fast)の証明テスト。(SPEC)第6節(T6)。
 
-縮小プロトコル(掃引角2・標本5掛ける4・反復50)で全8段と(λ)0/0.1について、
-((nichika.rungs.high_optimize))の((params)・(accepts)・(opt_score)・(penalty))が完全一致することを
+縮小プロトコル(掃引角2・標本5掛ける4・反復50)で全11段と(λ)0/0.1について、
+((closure_probe.rungs.high_optimize))の((params)・(accepts)・(opt_score)・(penalty))が完全一致することを
 検査する。丸め前の生値の一致も別項目で検査する。キャッシュを渡さない経路((build_opt_cache)
 の写し)も突き合わせる。(action)モードの標本が使う(rand_pure_unit)は単体でも(bit)比較し、
 (action)モードのキャッシュ構築も(product)と同じ字面で照合する。
@@ -10,10 +10,10 @@ import random
 import struct
 import unittest
 
-from nichika_scorer import layers
-from nichika_scorer.driver import build_opt_cache, high_optimize_fast, rand_pure_unit
+from closure_scorer import layers
+from closure_scorer.driver import build_opt_cache, high_optimize_fast, rand_pure_unit
 
-import _nichika
+import _closure_probe
 
 THETAS = (0.05, 0.2)
 OPT_N_X = 5
@@ -29,7 +29,7 @@ ACTION_Q = (0.5, 0.5, 0.5, 0.5)
 
 
 def setUpModule():
-    _nichika.require()
+    _closure_probe.require()
 
 
 def _pack(vals) -> bytes:
@@ -38,8 +38,8 @@ def _pack(vals) -> bytes:
 
 def distorted_subject(seed: int = 123, scale: float = 0.1):
     """既知の同族歪み(実アフィン)を施した被験体((M1-g)予備実測と同じ作り)。"""
-    from nichika.rungs import identity_params, make_kappa
-    from nichika.subjects import ExactProductSubject
+    from closure_probe.rungs import identity_params, make_kappa
+    from closure_probe.subjects import ExactProductSubject
 
     rng = random.Random(seed)
     params = tuple(p + rng.gauss(0.0, scale) for p in identity_params("affine20"))
@@ -54,8 +54,8 @@ def distorted_subject(seed: int = 123, scale: float = 0.1):
 
 def distorted_action_subject(seed: int = 123, scale: float = 0.1):
     """第2タスクの同族歪み(実アフィン)を施した被験体((action)モードの標本用)。"""
-    from nichika.rungs import identity_params, make_kappa
-    from nichika.subjects import ExactActionSubject
+    from closure_probe.rungs import identity_params, make_kappa
+    from closure_probe.subjects import ExactActionSubject
 
     rng = random.Random(seed)
     params = tuple(p + rng.gauss(0.0, scale) for p in identity_params("affine20"))
@@ -72,7 +72,7 @@ class TestRandPureUnit(unittest.TestCase):
     """(rand_pure_unit)単体の(bit)一致((quat.rand_pure_unit)の写し)。"""
 
     def test_rand_pure_unit_bits(self):
-        from nichika.quat import rand_pure_unit as ref
+        from closure_probe.quat import rand_pure_unit as ref
 
         matched = 0
         for seed in PURE_SEEDS:
@@ -93,7 +93,7 @@ class TestDriverGolden(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from nichika.rungs import build_opt_cache as ref_build
+        from closure_probe.rungs import build_opt_cache as ref_build
 
         # クラス属性に置くと束縛メソッドになるため、(staticmethod)で包む。
         cls.subject = staticmethod(distorted_subject())
@@ -101,9 +101,9 @@ class TestDriverGolden(unittest.TestCase):
                               mode="product")
 
     def test_driver_bits(self):
-        from nichika.rungs import high_optimize, identity_distance, make_kappa
-        from nichika.rungs import _score_parts
-        from nichika.verdict import NONTRIVIAL_RATIO_FLOOR as FLOOR
+        from closure_probe.rungs import high_optimize, identity_distance, make_kappa
+        from closure_probe.rungs import _score_parts
+        from closure_probe.verdict import NONTRIVIAL_RATIO_FLOOR as FLOOR
 
         matched = 0
         for rung in layers.RUNGS:
@@ -152,7 +152,7 @@ class TestDriverGolden(unittest.TestCase):
 
     def test_build_opt_cache_bits(self):
         """キャッシュの構築((build_opt_cache)の写し)が正本と(byte)列まで一致する。"""
-        from nichika.rungs import build_opt_cache as ref_build
+        from closure_probe.rungs import build_opt_cache as ref_build
 
         ours = build_opt_cache(self.subject, thetas=THETAS, opt_n_x=OPT_N_X, opt_n_g=OPT_N_G, seed=SEED,
                                mode="product")
@@ -174,7 +174,7 @@ class TestDriverGolden(unittest.TestCase):
 
     def test_build_opt_cache_bits_action(self):
         """(action)モードのキャッシュ構築が正本と(byte)列まで一致する。"""
-        from nichika.rungs import build_opt_cache as ref_build
+        from closure_probe.rungs import build_opt_cache as ref_build
 
         subject = distorted_action_subject()
         ours = build_opt_cache(subject, thetas=THETAS, opt_n_x=OPT_N_X, opt_n_g=OPT_N_G, seed=SEED,
@@ -197,7 +197,7 @@ class TestDriverGolden(unittest.TestCase):
 
     def test_driver_without_cache(self):
         """キャッシュを渡さない経路でも正本と一致する(標本の乱数列まで同じ)。"""
-        from nichika.rungs import high_optimize
+        from closure_probe.rungs import high_optimize
 
         for rung in ("affine20", "hidden24"):
             for lam in LAMBDAS:

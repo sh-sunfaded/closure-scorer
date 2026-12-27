@@ -10,7 +10,7 @@ import pathlib
 import tempfile
 import unittest
 
-import _nichika
+import _closure_probe
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 GATE = 10.0
@@ -18,7 +18,7 @@ SMALL_CALLS = 5
 
 
 def setUpModule():
-    _nichika.require()
+    _closure_probe.require()
 
 
 def _load_bench():

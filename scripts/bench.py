@@ -18,11 +18,11 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-_NICHIKA = os.environ.get("NICHIKA_PATH") or os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "..", "nichika"
+_CLOSURE_PROBE = os.environ.get("CLOSURE_PROBE_PATH") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", "closure-probe"
 )
-if os.path.isdir(os.path.join(_NICHIKA, "nichika")):
-    sys.path.insert(0, os.path.abspath(_NICHIKA))
+if os.path.isdir(os.path.join(_CLOSURE_PROBE, "closure_probe")):
+    sys.path.insert(0, os.path.abspath(_CLOSURE_PROBE))
 
 # ゲートの下限(倍)。
 GATE = 10.0
@@ -41,8 +41,8 @@ PROPOSAL_STEP = 0.15
 
 def distorted_subject(seed: int = SUBJECT_SEED, scale: float = SUBJECT_SCALE):
     """既知の同族歪み(実アフィン)を施した被験体(予備実測と同じ作り)。"""
-    from nichika.rungs import identity_params, make_kappa
-    from nichika.subjects import ExactProductSubject
+    from closure_probe.rungs import identity_params, make_kappa
+    from closure_probe.subjects import ExactProductSubject
 
     rng = random.Random(seed)
     params = tuple(p + rng.gauss(0.0, scale) for p in identity_params("affine20"))
@@ -57,14 +57,14 @@ def distorted_subject(seed: int = SUBJECT_SEED, scale: float = SUBJECT_SCALE):
 
 def build_cache(subject, thetas=THETAS, opt_n_x: int = OPT_N_X, opt_n_g: int = OPT_N_G):
     """正本のキャッシュ構築(両側で同じキャッシュを使う)。"""
-    from nichika.rungs import build_opt_cache
+    from closure_probe.rungs import build_opt_cache
 
     return build_opt_cache(subject, thetas=thetas, opt_n_x=opt_n_x, opt_n_g=opt_n_g, seed=SEED, mode="product")
 
 
 def proposals(rung: str, count: int):
     """両側で同じ提案列(計測の外で作る)。"""
-    from nichika_scorer.layers import identity_params
+    from closure_scorer.layers import identity_params
 
     rng = random.Random(PROPOSAL_SEED)
     pid = identity_params(rung)
@@ -73,9 +73,9 @@ def proposals(rung: str, count: int):
 
 def measure_score_component(rung: str = RUNG, calls: int = CALLS, cache=None, params=None) -> dict:
     """部品スコア評価の壁時間(正本と高速)。戻り値に倍率を含む。"""
-    from nichika.rungs import _score_parts, identity_distance, make_kappa
-    from nichika.verdict import NONTRIVIAL_RATIO_FLOOR as FLOOR
-    from nichika_scorer.nichika_adapter import GaugeScorer
+    from closure_probe.rungs import _score_parts, identity_distance, make_kappa
+    from closure_probe.verdict import NONTRIVIAL_RATIO_FLOOR as FLOOR
+    from closure_scorer.closure_probe_adapter import GaugeScorer
 
     if cache is None:
         cache = build_cache(distorted_subject())
@@ -116,8 +116,8 @@ def measure_score_component(rung: str = RUNG, calls: int = CALLS, cache=None, pa
 
 def measure_driver(rung: str = RUNG, iters: int = ITERS, cache=None) -> dict:
     """駆動全体(焼きなまし)の壁時間(正本と高速)。参考値として報告する。"""
-    from nichika.rungs import high_optimize
-    from nichika_scorer.driver import high_optimize_fast
+    from closure_probe.rungs import high_optimize
+    from closure_scorer.driver import high_optimize_fast
 
     subject = distorted_subject()
     if cache is None:

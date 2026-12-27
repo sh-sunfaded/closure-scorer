@@ -12,9 +12,8 @@ on:
         default: true
 
 env:
-  # 黄金検収の相手(正本)の固定。正本の(案(A))+(案(B))の実装後の(tip)。
-  # ((_score_parts)が3値目に早期棄却の有無を返す版。それ以前は2値。)
-  NICHIKA_REV: 5788b63b553d0ffa7d24a6f26d8628ea13e63f8f
+  # 改名枝どうしの相互検証では(probe)改名枝を固定する。(main)へマージする前に再固定する。
+  CLOSURE_PROBE_REV: b0b998a4708b4758a1061dcbd300d232919154ac
 
 jobs:
   test:
@@ -24,10 +23,10 @@ jobs:
         python-version: ["3.10", "3.12"]
     steps:
       - uses: actions/checkout@v4
-      - name: 正本(nichika)を隣に(clone)する((import)のみ。変更しない)
+      - name: 正本(closure_probe)を隣に(clone)する((import)のみ。変更しない)
         run: |
-          git clone https://github.com/sh-sunfaded/nichika.git ../nichika
-          git -C ../nichika checkout "$NICHIKA_REV"
+          git clone https://github.com/sh-sunfaded/closure-probe.git ../closure-probe
+          git -C ../closure-probe checkout "$CLOSURE_PROBE_REV"
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -44,13 +43,13 @@ jobs:
           if grep -q -- "-ffast-math\|-Ofast" /tmp/build.log; then exit 1; fi
       - name: テスト(縮小プロトコル)
         env:
-          NICHIKA_PATH: ${{ github.workspace }}/../nichika
+          CLOSURE_PROBE_PATH: ${{ github.workspace }}/../closure-probe
         run: .venv/bin/python -m unittest discover -s tests -v
       - name: 文言検査(kensa)
         run: python3 scripts/kensa.py
       - name: 性能ゲート(部品スコア評価で10倍以上)
         env:
-          NICHIKA_PATH: ${{ github.workspace }}/../nichika
+          CLOSURE_PROBE_PATH: ${{ github.workspace }}/../closure-probe
         run: .venv/bin/python scripts/bench.py --calls 10 --component-only --gate 10
 
   # フルプロトコル(反復800)の正本比較と性能計測。(SPEC)第5節の割り切りにより手動実行のみ。
@@ -59,10 +58,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: 正本(nichika)を隣に(clone)する((import)のみ。変更しない)
+      - name: 正本(closure_probe)を隣に(clone)する((import)のみ。変更しない)
         run: |
-          git clone https://github.com/sh-sunfaded/nichika.git ../nichika
-          git -C ../nichika checkout "$NICHIKA_REV"
+          git clone https://github.com/sh-sunfaded/closure-probe.git ../closure-probe
+          git -C ../closure-probe checkout "$CLOSURE_PROBE_REV"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -73,15 +72,15 @@ jobs:
           .venv/bin/python -m pip install -e .
       - name: 本丸黄金(予備実測の再現・黄金値)
         env:
-          NICHIKA_PATH: ${{ github.workspace }}/../nichika
+          CLOSURE_PROBE_PATH: ${{ github.workspace }}/../closure-probe
         run: .venv/bin/python scripts/golden_preflight.py --json /tmp/preflight.json
       - name: フルプロトコルの正本比較(反復800・漸近段4段と(λ)0/0.01/0.1の12組)
         env:
-          NICHIKA_PATH: ${{ github.workspace }}/../nichika
+          CLOSURE_PROBE_PATH: ${{ github.workspace }}/../closure-probe
         run: .venv/bin/python scripts/golden_preflight.py --reference --lambdas 0 0.01 0.1 --json /tmp/preflight-reference.json
       - name: 性能計測(部品の評価50回と駆動800反復)
         env:
-          NICHIKA_PATH: ${{ github.workspace }}/../nichika
+          CLOSURE_PROBE_PATH: ${{ github.workspace }}/../closure-probe
         run: .venv/bin/python scripts/bench.py --json /tmp/bench.json
       - uses: actions/upload-artifact@v4
         with:

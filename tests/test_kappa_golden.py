@@ -1,6 +1,6 @@
 """(T2) ゲージ写像(kappa)の適用の証明テスト。(SPEC)第6節(T2)。
 
-全8段と{恒等パラメータ、乱数パラメータ}の組、乱数(u)100件で(nichika.rungs.make_kappa)と
+全11段と{恒等パラメータ、乱数パラメータ}の組、乱数(u)100件で(closure_probe.rungs.make_kappa)と
 (struct.pack)の(byte)列まで完全一致することを検査する。恒等パラメータの出力が入力と
 完全一致すること((ReLU)対の正確性)、2層段の層の順序(層1から層2)、単隠れ段が1層であることも
 検査する。
@@ -9,10 +9,10 @@ import random
 import struct
 import unittest
 
-import nichika_scorer
-from nichika_scorer import layers
+import closure_scorer
+from closure_scorer import layers
 
-import _nichika
+import _closure_probe
 
 US_PER_CASE = 100
 PARAM_SEEDS = (3, 314159)
@@ -20,7 +20,7 @@ TWO_LAYER_RUNGS = ("hidden96x2", "hidden192x2")
 
 
 def setUpModule():
-    _nichika.require()
+    _closure_probe.require()
 
 
 def _pack(vals) -> bytes:
@@ -29,7 +29,7 @@ def _pack(vals) -> bytes:
 
 def _unit(rng: random.Random) -> tuple:
     q = tuple(rng.gauss(0.0, 1.0) for _ in range(4))
-    return nichika_scorer.normalize(q)
+    return closure_scorer.normalize(q)
 
 
 def _random_params(rung: str, seed: int) -> tuple:
@@ -42,7 +42,7 @@ class TestKappaGolden(unittest.TestCase):
     """正本(rungs.make_kappa)との(bit)一致。"""
 
     def test_all_rungs_bits(self):
-        from nichika.rungs import make_kappa
+        from closure_probe.rungs import make_kappa
 
         matched = 0
         for rung in layers.RUNGS:
@@ -69,7 +69,7 @@ class TestKappaGolden(unittest.TestCase):
         和そのものが入力に一致していなければ((ReLU)対とクランプが正確でなければ)
         この等式は崩れる。
         """
-        from nichika.rungs import make_kappa
+        from closure_probe.rungs import make_kappa
 
         matched = 0
         for rung in layers.RUNGS:
@@ -83,7 +83,7 @@ class TestKappaGolden(unittest.TestCase):
                 got = layers.kappa_eval(spec, params, u)
                 expect = u
                 for _ in range(rounds):
-                    expect = nichika_scorer.normalize(expect)
+                    expect = closure_scorer.normalize(expect)
                 self.assertEqual(_pack(got), _pack(expect), msg=f"{rung} で恒等でない")
                 self.assertEqual(_pack(got), _pack(ref(u)), msg=f"{rung} で正本と一致しない")
                 matched += 1
@@ -91,7 +91,7 @@ class TestKappaGolden(unittest.TestCase):
 
     def test_two_layer_rungs_order(self):
         """2層段は層1から層2の順で適用される(逆順とは一致しない)。"""
-        from nichika.rungs import make_kappa
+        from closure_probe.rungs import make_kappa
 
         for rung in TWO_LAYER_RUNGS:
             spec = layers.rung_spec(rung)
@@ -123,7 +123,7 @@ class TestKappaGolden(unittest.TestCase):
 
     def test_declaration_matches_reference_counts(self):
         """段のパラメータ数が正本の(PARAMS_BY_RUNG)と一致する。"""
-        from nichika.rungs import PARAMS_BY_RUNG
+        from closure_probe.rungs import PARAMS_BY_RUNG
 
         for rung in layers.RUNGS:
             self.assertEqual(layers.n_params(rung), PARAMS_BY_RUNG[rung])
