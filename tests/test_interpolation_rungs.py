@@ -69,6 +69,15 @@ class TestInterpolationRungs(unittest.TestCase):
                             msg=f"{rung} の(kappa)が正本と一致しない",
                         )
 
+    def test_wrong_param_count_raises(self):
+        from closure_probe.rungs import PARAMS_BY_RUNG
+
+        for rung in M1H_RUNGS:
+            with self.subTest(rung=rung):
+                spec = layers.rung_spec(rung)
+                with self.assertRaises(ValueError):
+                    layers.kappa_eval(spec, (0.0,) * (PARAMS_BY_RUNG[rung] + 1), (1.0, 0.0, 0.0, 0.0))
+
     def test_scorer_and_driver_match_reference(self):
         from closure_probe.rungs import build_opt_cache, high_optimize, score_params
         from closure_probe.rungs import identity_params as reference_identity

@@ -1,8 +1,8 @@
 """2026-12-27 の配布名・(import)名・親(project)参照名の検査。"""
 import importlib
+import importlib.metadata
 import importlib.util
 import pathlib
-import tomllib
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -10,14 +10,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 class TestClosureRename(unittest.TestCase):
     def test_distribution_metadata(self):
-        with (ROOT / "pyproject.toml").open("rb") as fh:
-            data = tomllib.load(fh)
-        self.assertEqual(data["project"]["name"], "closure-scorer")
-        self.assertEqual(
-            data["project"]["urls"]["Homepage"],
-            "https://github.com/sh-sunfaded/closure-scorer",
+        dist = importlib.metadata.distribution("closure-scorer")
+        self.assertEqual(dist.metadata["Name"], "closure-scorer")
+        self.assertIn(
+            "Homepage, https://github.com/sh-sunfaded/closure-scorer",
+            dist.metadata.get_all("Project-URL") or [],
         )
-        self.assertEqual(data["tool"]["setuptools"]["packages"], ["closure_scorer"])
+        source = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('packages = ["closure_scorer"]', source)
 
     def test_package_and_adapter_import(self):
         package = importlib.import_module("closure_scorer")
