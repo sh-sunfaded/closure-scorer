@@ -8,9 +8,8 @@ on:
     tags: ["v*"]
 
 env:
-  # 黄金検収の相手(正本)の固定。(ci.yml)と同じ正本の(案(A))+(案(B))の実装後の(tip)。
-  # ((_score_parts)が3値目に早期棄却の有無を返す版。それ以前は2値。)
-  NICHIKA_REV: 5788b63b553d0ffa7d24a6f26d8628ea13e63f8f
+  # (ci.yml)と同じ固定。改名枝の検証用なので、(main)へマージする前に再固定する。
+  CLOSURE_PROBE_REV: b0b998a4708b4758a1061dcbd300d232919154ac
 
 jobs:
   sdist:
@@ -27,10 +26,10 @@ jobs:
             echo "タグ($GITHUB_REF_NAME)と(pyproject.toml)の版($VER)が食い違う"
             exit 1
           fi
-      - name: 正本(nichika)を隣に(clone)する((import)のみ。変更しない)
+      - name: 正本(closure_probe)を隣に(clone)する((import)のみ。変更しない)
         run: |
-          git clone https://github.com/sh-sunfaded/nichika.git ../nichika
-          git -C ../nichika checkout "$NICHIKA_REV"
+          git clone https://github.com/sh-sunfaded/closure-probe.git ../closure-probe
+          git -C ../closure-probe checkout "$CLOSURE_PROBE_REV"
       - name: (sdist)をビルドする
         run: |
           python -m pip install --upgrade pip build twine
@@ -42,8 +41,8 @@ jobs:
           /tmp/dist-venv/bin/python -m pip install --upgrade pip setuptools wheel
           /tmp/dist-venv/bin/python -m pip install dist/*.tar.gz
           cd /tmp
-          NICHIKA_PATH="$GITHUB_WORKSPACE/../nichika" /tmp/dist-venv/bin/python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v
-          NICHIKA_PATH="$GITHUB_WORKSPACE/../nichika" /tmp/dist-venv/bin/python "$GITHUB_WORKSPACE/scripts/golden_preflight.py"
+          CLOSURE_PROBE_PATH="$GITHUB_WORKSPACE/../closure-probe" /tmp/dist-venv/bin/python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v
+          CLOSURE_PROBE_PATH="$GITHUB_WORKSPACE/../closure-probe" /tmp/dist-venv/bin/python "$GITHUB_WORKSPACE/scripts/golden_preflight.py"
       - uses: actions/upload-artifact@v4
         with:
           name: dist

@@ -3,7 +3,7 @@
 ハーネス(道具)の自己検査と、予備実測プロトコル(同族歪み+実アフィン、乱数種123・倍率0.1・
 漸近段4段・反復800・(λ)0/0.01/0.1)の黄金値との完全一致を検査する。
 正本側との値ごとの比較は縮小プロトコルで常時、フルプロトコルは環境変数
-(NICHIKA_SCORER_FULL)=1のときだけ走らせる((SPEC)第5節の割り切り)。
+(CLOSURE_SCORER_FULL)=1のときだけ走らせる((SPEC)第5節の割り切り)。
 """
 import importlib.util
 import json
@@ -12,16 +12,16 @@ import pathlib
 import tempfile
 import unittest
 
-from nichika_scorer import harness as H
+from closure_scorer import harness as H
 
-import _nichika
+import _closure_probe
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-FULL = os.environ.get("NICHIKA_SCORER_FULL") == "1"
+FULL = os.environ.get("CLOSURE_SCORER_FULL") == "1"
 
 
 def setUpModule():
-    _nichika.require()
+    _closure_probe.require()
 
 
 def _load_preflight():
@@ -136,7 +136,7 @@ class TestPreflightGolden(unittest.TestCase):
             self.assertTrue(result.ok, msg=H.summary([result]))
             self.assertIsNotNone(result.reference)
 
-    @unittest.skipUnless(FULL, "(NICHIKA_SCORER_FULL)=1のときだけ走る(正本側は数分かかる)")
+    @unittest.skipUnless(FULL, "(CLOSURE_SCORER_FULL)=1のときだけ走る(正本側は数分かかる)")
     def test_full_protocol_matches_reference(self):
         """フルプロトコルで正本と値ごとに一致する((SPEC)第5節の(workflow_dispatch)相当)。"""
         harness = self.preflight.build_harness(iters=self.preflight.ITERS, with_reference=True)

@@ -20,14 +20,14 @@ import sys
 
 # 導入済みパッケージを覆い隠さないため、本(repo)の根は末尾に足す(決定19)。
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-_NICHIKA = os.environ.get("NICHIKA_PATH") or os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "..", "nichika"
+_CLOSURE_PROBE = os.environ.get("CLOSURE_PROBE_PATH") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", "closure-probe"
 )
-if os.path.isdir(os.path.join(_NICHIKA, "nichika")):
-    sys.path.insert(0, os.path.abspath(_NICHIKA))
+if os.path.isdir(os.path.join(_CLOSURE_PROBE, "closure_probe")):
+    sys.path.insert(0, os.path.abspath(_CLOSURE_PROBE))
 
-from nichika_scorer.harness import GoldenHarness, summary, to_json  # noqa: E402
-from nichika_scorer.nichika_adapter import DEFAULT_THETAS  # noqa: E402
+from closure_scorer.harness import GoldenHarness, summary, to_json  # noqa: E402
+from closure_scorer.closure_probe_adapter import DEFAULT_THETAS  # noqa: E402
 
 # 予備実測プロトコル((scripts/m1g_preflight.py)と同じ作り)。
 SUBJECT_SEED = 123
@@ -53,8 +53,8 @@ GOLDEN_LAM1 = {"accepts": 0, "penalty": 0.0}
 
 def distorted_subject(seed: int = SUBJECT_SEED, scale: float = SUBJECT_SCALE):
     """既知の同族歪み(実アフィン)を施した被験体(検出力の陽性対照)。"""
-    from nichika.rungs import identity_params, make_kappa
-    from nichika.subjects import ExactProductSubject
+    from closure_probe.rungs import identity_params, make_kappa
+    from closure_probe.subjects import ExactProductSubject
 
     rng = random.Random(seed)
     params = tuple(p + rng.gauss(0.0, scale) for p in identity_params("affine20"))
@@ -69,7 +69,7 @@ def distorted_subject(seed: int = SUBJECT_SEED, scale: float = SUBJECT_SCALE):
 
 def reference_cache(subject, thetas, opt_n_x: int = OPT_N_X, opt_n_g: int = OPT_N_G):
     """正本のキャッシュ構築(両側で同じキャッシュを使う)。"""
-    from nichika.rungs import build_opt_cache
+    from closure_probe.rungs import build_opt_cache
 
     return build_opt_cache(subject, thetas=thetas, opt_n_x=opt_n_x, opt_n_g=opt_n_g, seed=CACHE_SEED,
                            mode="product")
@@ -82,9 +82,9 @@ def _key(rung: str, lam: float, name: str) -> str:
 def observe(target: str, subject, cache, *, thetas, rungs, lambdas, iters) -> dict:
     """1つの実装系で予備実測を回し、観察点の写像を返す。"""
     if target == "fast":
-        from nichika_scorer.driver import high_optimize_fast as run
+        from closure_scorer.driver import high_optimize_fast as run
     else:
-        from nichika.rungs import high_optimize as run
+        from closure_probe.rungs import high_optimize as run
 
     out = {}
     first = rungs[0]

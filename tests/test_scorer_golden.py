@@ -1,6 +1,6 @@
 """(T4) スコア評価器とキャッシュの取り込みの証明テスト。(SPEC)第6節(T4)。
 
-縮小キャッシュ(掃引角2・標本5掛ける4)で(nichika.rungs)の(score)閉包と、乱数提案200件を全8段と
+縮小キャッシュ(掃引角2・標本5掛ける4)で(closure_probe.rungs)の(score)閉包と、乱数提案200件を全8段と
 (λ)0/0.01/0.1の組について((score)・(cons_max)・(ratio_min))が(byte)列まで一致することを検査する。
 ゼロノルム提案のスキップ意味論((ValueError))とプロトコル定数のピン留めも検査する。
 """
@@ -9,11 +9,11 @@ import random
 import struct
 import unittest
 
-import nichika_scorer
-from nichika_scorer import layers, nichika_adapter
-from nichika_scorer.nichika_adapter import GaugeScorer
+import closure_scorer
+from closure_scorer import layers, closure_probe_adapter
+from closure_scorer.closure_probe_adapter import GaugeScorer
 
-import _nichika
+import _closure_probe
 
 THETAS = (0.05, 0.2)
 OPT_N_X = 5
@@ -25,7 +25,7 @@ STEPS = (0.02, 0.15, 0.6)
 
 
 def setUpModule():
-    _nichika.require()
+    _closure_probe.require()
 
 
 def _pack3(vals) -> bytes:
@@ -34,8 +34,8 @@ def _pack3(vals) -> bytes:
 
 def distorted_subject(seed: int = 123, scale: float = 0.1):
     """既知の同族歪み(実アフィン)を施した被験体(予備実測と同じ作り)。"""
-    from nichika.rungs import identity_params, make_kappa
-    from nichika.subjects import ExactProductSubject
+    from closure_probe.rungs import identity_params, make_kappa
+    from closure_probe.subjects import ExactProductSubject
 
     rng = random.Random(seed)
     params = tuple(p + rng.gauss(0.0, scale) for p in identity_params("affine20"))
@@ -49,7 +49,7 @@ def distorted_subject(seed: int = 123, scale: float = 0.1):
 
 
 def reduced_cache():
-    from nichika.rungs import build_opt_cache
+    from closure_probe.rungs import build_opt_cache
 
     return build_opt_cache(
         distorted_subject(), thetas=THETAS, opt_n_x=OPT_N_X, opt_n_g=OPT_N_G, seed=CACHE_SEED, mode="product"
@@ -69,8 +69,8 @@ def proposals(rung: str, count: int):
 
 def reference_score(rung: str, lam: float, cache: dict, thetas, params):
     """正本の(score)閉包と同じ意味論((rungs.high_optimize)の(score)の写し)。"""
-    from nichika.rungs import _score_parts, identity_distance, make_kappa
-    from nichika.verdict import NONTRIVIAL_RATIO_FLOOR as FLOOR
+    from closure_probe.rungs import _score_parts, identity_distance, make_kappa
+    from closure_probe.verdict import NONTRIVIAL_RATIO_FLOOR as FLOOR
 
     kappa = make_kappa(rung, params)
     # 正本((案(A))以降)の(_score_parts)は3値目に早期棄却の有無を返す。
@@ -143,21 +143,21 @@ class TestPinnedConstants(unittest.TestCase):
     """プロトコル定数のピン留め((L2)と(_core)の一致)。"""
 
     def test_pinned_values_match_reference(self):
-        from nichika.capacity import SIGMA_FLOOR, SIGMA_HALFLIFE
-        from nichika.measure import DEFAULT_THETAS as REF_THETAS
-        from nichika.measure import EPS as REF_EPS
-        from nichika.verdict import NONTRIVIAL_RATIO_FLOOR as REF_FLOOR
+        from closure_probe.capacity import SIGMA_FLOOR, SIGMA_HALFLIFE
+        from closure_probe.measure import DEFAULT_THETAS as REF_THETAS
+        from closure_probe.measure import EPS as REF_EPS
+        from closure_probe.verdict import NONTRIVIAL_RATIO_FLOOR as REF_FLOOR
 
-        self.assertEqual(nichika_adapter.EPS, REF_EPS)
-        self.assertEqual(tuple(nichika_adapter.DEFAULT_THETAS), tuple(REF_THETAS))
-        self.assertEqual(nichika_adapter.NONTRIVIAL_RATIO_FLOOR, REF_FLOOR)
-        self.assertEqual(nichika_adapter.SIGMA_FLOOR, SIGMA_FLOOR)
-        self.assertEqual(nichika_adapter.SIGMA_HALFLIFE, SIGMA_HALFLIFE)
+        self.assertEqual(closure_probe_adapter.EPS, REF_EPS)
+        self.assertEqual(tuple(closure_probe_adapter.DEFAULT_THETAS), tuple(REF_THETAS))
+        self.assertEqual(closure_probe_adapter.NONTRIVIAL_RATIO_FLOOR, REF_FLOOR)
+        self.assertEqual(closure_probe_adapter.SIGMA_FLOOR, SIGMA_FLOOR)
+        self.assertEqual(closure_probe_adapter.SIGMA_HALFLIFE, SIGMA_HALFLIFE)
 
     def test_core_floor_matches_pin(self):
-        from nichika_scorer import _core
+        from closure_scorer import _core
 
-        self.assertEqual(_core.ratio_floor(), nichika_adapter.NONTRIVIAL_RATIO_FLOOR)
+        self.assertEqual(_core.ratio_floor(), closure_probe_adapter.NONTRIVIAL_RATIO_FLOOR)
 
 
 if __name__ == "__main__":

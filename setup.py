@@ -16,8 +16,8 @@ FLAGS = [
 setup(
     ext_modules=[
         Extension(
-            "nichika_scorer._core",
-            sources=["nichika_scorer/_core.cpp"],
+            "closure_scorer._core",
+            sources=["closure_scorer/_core.cpp"],
             language="c++",
             extra_compile_args=FLAGS,
         )
