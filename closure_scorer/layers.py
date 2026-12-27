@@ -6,7 +6,7 @@
 """
 from . import _core
 
-# 様式: (affine)=実アフィン写像((A)・(u) + (b)、20パラメータ)、(hidden)=単隠れ四元数層。
+# 様式: (affine)=実アフィン写像((A)・(u) + (b)、12/14/18/20パラメータ)、(hidden)=単隠れ四元数層。
 # (hidden)の隠れ(unit)は(w, c, v)の(3x4)成分=12個、層幅(h)で(12h)個。
 AFFINE = "affine"
 HIDDEN = "hidden"

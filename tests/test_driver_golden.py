@@ -1,6 +1,6 @@
 """(T6) 駆動(high_optimize_fast)の証明テスト。(SPEC)第6節(T6)。
 
-縮小プロトコル(掃引角2・標本5掛ける4・反復50)で全8段と(λ)0/0.1について、
+縮小プロトコル(掃引角2・標本5掛ける4・反復50)で全11段と(λ)0/0.1について、
 ((closure_probe.rungs.high_optimize))の((params)・(accepts)・(opt_score)・(penalty))が完全一致することを
 検査する。丸め前の生値の一致も別項目で検査する。キャッシュを渡さない経路((build_opt_cache)
 の写し)も突き合わせる。(action)モードの標本が使う(rand_pure_unit)は単体でも(bit)比較し、

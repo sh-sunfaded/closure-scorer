@@ -1,4 +1,4 @@
-# 仕様書: (C++)ゲージコアパッケージ(closure-scorer) v0.8
+# 仕様書: (C++)ゲージコアパッケージ(closure-scorer) v0.9
 
 2026-12-04作成。本repoの(SPEC.md)が実装仕様の正本であり、採決が起きるたびに第9節を書き換えて版を上げる。設計判断の経緯の恒久記録は(npu-paradigm)知識側が保持する(本repoにはその(v0.3)として初めて置かれ、以後の改版は本書が正本)。本書は単独で完結する。
 
@@ -15,7 +15,7 @@
   - 決定21(2026-12-05)=(nichika)は(nichika-scorer)を前提依存とする(3aa449e)。決定20の任意導入から無条件(import)と(pyproject.toml)の依存宣言へ変更し、純標準ライブラリだけでの(clone)即実行保証は破棄。(python)正本は照合の正本として残す。
   - 改名(2026-12-27)=repoを(closure-probe)/(closure-scorer)へ改名し、配布名・(import)名・(CLI)名・環境変数・アダプタ名を対応表どおりへ統一。互換shimは作らず、日付付きの過去決定は旧名のまま保持する。新配布名の公開とタグpushは別採決。
 - プロファイリング実測(hidden192の焼きなまし100反復を(cProfile)): 時間の84%が(kappa)適用。1反復=4800対x両側の9600評価で四元数積(qmul)が3100万回/100反復を支配。受理率は約3%で、97%の提案が全額計算のまま棄却されている。この84%を(C++)に移すのが本計画。
-- 現在の状態: 旧実装は(T1)〜(T9)が完了し、旧配布名(nichika-scorer)の版(0.1.0)は(PyPI)公開済み。改名枝は(closure-probe)/(closure-scorer)へ識別子を移す段階で、新配布名(closure-scorer)は未公開。改名後のC++ビルド・(import)・全結果の(bit)同一は未検証で、draft PRの(CI)で確認する。本仕様書は(v0.8)。
+- 現在の状態: 旧実装は(T1)〜(T9)が完了し、旧配布名(nichika-scorer)の版(0.1.0)は(PyPI)公開済み。改名枝は(closure-probe)/(closure-scorer)へ識別子を移し、M1-hの補間3段を(scorer)へ追加した現行11段構成。新配布名(closure-scorer)は未公開。改名後のC++ビルド・(import)と縮小プロトコルの(bit)同一はdraft PRの(CI)で確認済みで、全プロトコルの比較は未検証。本仕様書は(v0.9)。
 
 ## 1. 目的と非目標
 
@@ -38,7 +38,7 @@
 汎用化は「層の分離」で行う。数値の中身は1つも変えず、依存の向きを下向きに束ね直す。下の層ほど汎用、上の層ほど専用。
 
 - (L0) 代数コア(汎用): 四元数の積・共役・正規化・逆数・平均、左結合の和、中央値、一貫性・較正比の素朴部品。契約は演算順序の明文化のみで、closure_probeへの言及を含まない。(Scharnhorst)や(mocap)の四元数推論線、(QCNN)外伝への持ち出しもこの層から行う。
-- (L1) ゲージ評価エンジン(半汎用): 層構成(アフィン段・単隠れ・2層隠れの3様式)と掃引角・罰項係数・ガード下限を宣言データとして受け取り評価する。段名はデータに降格し、closure_probeの8段は宣言の初期値セットの1つ。データで差し替えられるのは構成のみで、演算の順序や畳み込みの向きは正本どおり固定。
+- (L1) ゲージ評価エンジン(半汎用): 層構成(アフィン段・単隠れ・2層隠れの3様式)と掃引角・罰項係数・ガード下限を宣言データとして受け取り評価する。段名はデータに降格し、closure_probeの11段は宣言の初期値セットの1つ。データで差し替えられるのは構成のみで、演算の順序や畳み込みの向きは正本どおり固定。
 - (L2) closure_probeアダプタ(専用): キャッシュの(dict)形式、score閉包の意味論、駆動、黄金値、プロトコル定数(ガード下限0.05・既定掃引角・EPS)のピン留め。決定9の責任(正本(python)との黄金検収)の住所はここで、汎用化しない。定数をデータ渡しにすると間違って変えられるので、アダプタ側でピン留めする。
 - 黄金検収ハーネス(道具、汎用): 単位黄金・駆動黄金・本丸黄金・性能ゲートを「照合対象の関数と黄金値の組」として差し替えられる道具にする。closure_probeが最初の顧客で、(M2)受理率ベンチと(measure_full)の(C++)化(未決5)が次の顧客。
 
@@ -60,7 +60,7 @@
 import closure_scorer
 
 scorer = closure_scorer.GaugeScorer(
-    rung="hidden192",          # 段名。closure_probeのPARAMS_BY_RUNGと同じ8段
+    rung="hidden192",          # 段名。closure_probeのPARAMS_BY_RUNGと同じ11段
     lam=0.1,                   # 恒等減衰の係数
     thetas=(0.05, 0.1, 0.2, 0.4),
     cache=cache,                # closure_probe.build_opt_cacheの戻り値そのまま
@@ -104,7 +104,7 @@ score, cons_max, ratio_min = scorer.decide(params, best)
 - (rungs.py): (_apply_layer)((unit)の並び順どおりに(t=qmul(w,u))、(r=t+c)の成分ごと加算、負成分のクランプ、(qmul(v,r))、(s)への加算、最後に(normalize)。2層段は層1を通してから層2)、(affine20)の(kappa)(行ごとの内積は書かれた順、(b)を足して(normalize))、(identity_params)・(identity_distance)(罰項。和は左結合)、(_score_parts)(掃引角の並び順どおりに、群ごとの(deltas)=[(qmul(kappa(fgx), qinv(kappa(fx))))]を40個、(consistency)と(ratio)を評価して各群に格納、(cons_max)は(median(cons_vals))との(max)、(ratio_min)は(median(ratio_vals))との(min))、(high_optimize)の(score)閉包(較正比ガードで(inf)、それ以外は(cons_max + lam*penalty))。
 - (capacity.py): (_consistency_of)((t=qmean(deltas))、(disp=median(qdist(d,t)))、戻りは(disp / (qdist(t,E) + EPS)))、(_nontriv_ratio)((qdist(t,E) / (2.0*sin(theta/4.0) + EPS)))。
 - 定数((measure.py)・(verdict.py)・(rungs.py)から): (EPS=1e-9)、(DEFAULT_THETAS=(0.05, 0.1, 0.2, 0.4))、(NONTRIVIAL_RATIO_FLOOR=0.05)、(E=(1,0,0,0))、(SIGMA_FLOOR=0.01)・(SIGMA_HALFLIFE=100.0)(歩幅。駆動は(python)側だが黄金検収で必要)。
-- 段の意味論((rungs.py)): 段名は(affine20)・(hidden24)・(hidden48)・(hidden96)・(hidden192)・(hidden384)・(hidden96x2)・(hidden192x2)。(x2)付きは2層で各層の幅は総パラメータの24分の1、それ以外は12分の1。隠れ(unit)は(w,c,v)の3x4成分=12個。(identity_params)は(ReLU)対2(unit)+零で、2層段は各層が同じ並び。
+- 段の意味論((rungs.py)): 段名は(linear12)・(linear14)・(affine18)・(affine20)・(hidden24)・(hidden48)・(hidden96)・(hidden192)・(hidden384)・(hidden96x2)・(hidden192x2)の11段。(linear12)・(linear14)・(affine18)は(affine20)ベクトルの先頭12/14/18成分だけを自由成分とし、残りを(affine20)の恒等尾部で補う。(x2)付きは2層で各層の幅は総パラメータの24分の1、それ以外は12分の1。隠れ(unit)は(w,c,v)の3x4成分=12個。(identity_params)は(ReLU)対2(unit)+零で、2層段は各層が同じ並び。アフィン段の恒等初期値は単位行列と零ベクトルの先頭(prefix)を取る。
 
 早期棄却(案A)の正確な意味: スコア評価中、掃引角を1つ処理するごとに(cons_max)の暫定値は単調非減少、(ratio_min)の暫定値は単調非増加である。したがって(1) 暫定の(cons_max + lam*penalty)が(best)以上になった時点で残りの掃引角を打ち切っても受理判定は変わらない、(2) 暫定の(ratio_min)が下限を割った時点で打ち切ってもガード判定は変わらない。罰項は提案で確定する定数なので打ち切り条件に先に組み込める。この2つを(C++)スコア評価の内部ループに組み込む。案Aの(python)実装は(closure_probe)の(31fd090)で実装済みで、本パッケージの(decide)と意味論を厳密に揃えている。
 
@@ -118,7 +118,7 @@ closure-scorer/            # repo名
   setup.py                   # (-O2 -ffp-contract=off)を必ず明示
   closure_scorer/
     __init__.py             # 公開面((GaugeScorer)(high_optimize_fast)と(L0)(L1)の素の関数)
-    layers.py               # (L1)層の宣言データ(3様式の定義と(closure_probe)の8段の初期値セット)
+    layers.py               # (L1)層の宣言データ(3様式の定義と(closure_probe)の11段の初期値セット)
     _core.cpp               # (L0)(L1)の(C++)本体(拡張の実体)
     closure_probe_adapter.py      # (L2)キャッシュ受け取り・score閉包・プロトコル定数のピン留め
     driver.py               # (L2)(high_optimize_fast)((python)側の提案ループ)
@@ -139,6 +139,8 @@ closure-scorer/            # repo名
 ## 6. タスク列
 
 各タスクは独立してコミットでき、テストが通る状態を保つ(RED→GREEN)。テストの多くは(closure_probe)の正本関数との(bit)突き合わせなので、テスト環境には(closure_probe)の(clone)が必要になる(テストは(import)で使うだけで、変更はしない)。
+
+T1〜T9は旧8段を対象とした2026-12-04〜05の実装記録であり、節内の「8段」と条件数は当時のものとして保持する。2026-12-27のM1-h対応で現行の宣言と試験は11段へ拡張済みで、現行の段の意味論は第4節、検証状況は第8節・第9節が正本である。
 
 ### T1 足場と四元数コア((L0))
 
@@ -216,12 +218,13 @@ closure-scorer/            # repo名
 
 ## 8. closure_probeへの統合(旧名で実装済み、改名枝で移行中)
 
-決定20で旧名(nichika)への採用と統合が確定し、(TASK-SCORER.md)の実装が完了している。実装コミットは(81836bf)、完了報告は(7af3862)。改名枝では同じ縫い目を(closure_probe)/(closure_scorer)へ移すが、改名後の全等価性は未検証。現在の縫い目は次のとおり。
+決定20で旧名(nichika)への採用と統合が確定し、(TASK-SCORER.md)の実装が完了している。実装コミットは(81836bf)、完了報告は(7af3862)。改名枝では同じ縫い目を(closure_probe)/(closure_scorer)へ移し、縮小プロトコルの等価性は(CI)で確認済み。全プロトコルの等価性は未検証。現在の縫い目は次のとおり。
 
 - 縫い目の形: (rungs.high_optimize)のオプション引数(scorer=None)。(None)なら(python)閉包、渡されればその(scorer)へ評価を委ねる。駆動側の(--scorer)は部品(JSON)へ(scoring_path)を記録する。
 - 導入の作法: 決定21は旧名(nichika)が旧配布名(nichika-scorer)を前提依存とすることだった(3aa449e)。改名枝では同じ依存関係を(closure_probe)と(closure-scorer)へ移す。(pyproject.toml)に依存を宣言し、(import)は無条件。切り替えは引数のみで、既定は(python)正本。
 - 等価試験: 統合時点の(tests/test_scorer_seam.py)は全8段x(λ)0/0.01/0.1の24条件で完全一致を確認した。縫い目を変える場合は、同じ等価性と黄金検収を再確認する。
 - 使用実績: (M1-h)本測定では旧8段に(scorer)経路を使った。補間3段は評価器が未対応のため(python)正本で評価し、使用経路は(scoring_path)に記録した。
+- M1-h対応(2026-12-27): (scorer)側へ(linear12)・(linear14)・(affine18)を追加し、宣言・恒等初期値・(kappa)・(GaugeScorer)・駆動を正本と照合した。run 52123870621ではPython 3.10/3.12の各70試験を実行し、1件の(skip)を除いて全て成功した。既存の全段試験も11段へ自動で拡張されて成功した。(closure-probe)側の(M1H)の評価経路は(python)のまま維持で、経路変更は別採決とする。通常のPR CIでは全プロトコル比較がskipされるため、全プロトコルの(bit)同一は未検証のまま。
 - 凍結との関係: 統合時に凍結ブロック1の(SHA-256)を(rungs.py)と(m1g.py)へ更新済み。以降の変更も、該当する凍結(SHA-256)の更新とテスト追加をセットで行う。
 
 ## 9. 採決状況
@@ -239,7 +242,8 @@ closure-scorer/            # repo名
 - 制作実績: (vibe CLI)を実機で使い、(T1)〜(T9)を完了(2026-12-04〜05)。
 
 - 改名(2026-12-27、本人採決): repo名を(closure-probe)/(closure-scorer)へ変更し、配布名=(closure-probe)/(closure-scorer)、(import)名=(closure_probe)/(closure_scorer)、(CLI)=(closure-probe)、環境変数=(CLOSURE_PROBE_PATH)/(CLOSURE_PROBE_REV)/(CLOSURE_SCORER_FULL)、アダプタ=(closure_probe_adapter.py)へ統一する。互換shimは作らない。測定値・乱数種・区間・凍結結果・日付付き履歴は保持し、現行の運用名だけを移行する。
-- 改名後の検証状況: 静的照合と一部のPython試験は済み。C++ビルド・拡張(import)・全結果の(bit)同一・新配布名の(PyPI)公開は未実施。probe側の(CI)は新配布名が公開されるまで依存取得で止まる見込みで、一時的な回避策は入れない。
+- M1-h対応(2026-12-27、本人採決): (scorer)へ(linear12)・(linear14)・(affine18)を追加する。(affine20)の恒等尾部を補う位置はC++の(gauge_build)とし、Python側だけの補完で高段APIを未対応のまま残さない。提案・罰項は元の12/14/18項のまま扱い、(kappa)の演算順序と既存8段の数値意味論は変えない。(closure-probe)側の(M1H)経路変更は本採決に含めない。
+- 改名後の検証状況: run 52123870621でC++ビルド・拡張(import)・Python 3.10/3.12の縮小プロトコル70試験を実行し、1件の(skip)を除いて全て成功した。補間3段を含む11段の(bit)同一を確認した。文言検査と性能ゲートも成功。全プロトコル比較を担う(full)jobはskipされ、新配布名の(PyPI)公開も未実施。probe側の(CI)は新配布名が公開されるまで依存取得で止まる見込みで、一時的な回避策は入れない。
 
 未決(採決待ち):
 
@@ -253,9 +257,11 @@ closure-scorer/            # repo名
 - (repo)の状態: 改名枝の相互検証では(ci.yml)と(publish.yml)の(CLOSURE_PROBE_REV)をprobe改名枝の(b0b998a4708b4758a1061dcbd300d232919154ac)へ固定した。mainへマージする前には、それぞれのmainのコミットへ再固定する。旧公開版は(nichika-scorer)0.1.0で、新配布名(closure-scorer)は未公開。
 - 黄金値は(T7)に埋めたものが正本。(M1-g)や(M1-h)の実測部品は追加の照合材料であり、(T7)の黄金値を置き換えるものではない。
 - 実行環境: 実装・検収は実機(devhost)または(CI)。変更時は関連する黄金試験と文言検査を走らせ、コミット毎にテストが通る状態を保つ。実機の手順は本repoの(README)に置く。
-- この仕様書自体の更新規則: 採決が済むごとに第9節の該当項目を決定へ書き換え、版番号を上げる(現在(v0.8))。実装中に第4節の仕様と(closure_probe)のrepoの正本が食い違った場合は(closure_probe)が常に正本であり、本書を訂正する。
+- この仕様書自体の更新規則: 採決が済むごとに第9節の該当項目を決定へ書き換え、版番号を上げる(現在(v0.9))。実装中に第4節の仕様と(closure_probe)のrepoの正本が食い違った場合は(closure_probe)が常に正本であり、本書を訂正する。
 
 ## 更新履歴
+
+- 2026-12-27 (v0.9): 本人の採決を受けてM1-hの補間3段を(scorer)へ追加し、現行を11段へ更新した。C++の(gauge_build)が12/14/18/20項を受け、(affine20)の恒等尾部を補う。run 52123870621でPython 3.10/3.12の各70試験を実行して1件の(skip)を除き全て成功し、文言検査と性能ゲートも成功した。縮小プロトコルの(bit)同一を確認した。全プロトコル比較と新配布名の公開は未実施で、日付付きの旧8段の決定・実装記録・測定結果は変更しない。
 
 - 2026-12-27 (v0.8): 本人の採決を受けてrepo名・配布名・(import)名・(CLI)名・環境変数・アダプタ名を(closure-probe)/(closure-scorer)系へ統一した。互換shimは作らず、日付付きの決定と更新履歴は旧名のまま保持する。測定値・乱数種・区間・黄金値・(bit)同一契約・package版(0.1.0)は不変。新配布名の(PyPI)公開とタグpushは未実施で、改名後のC++ビルドと全結果の(bit)同一は未検証。
 

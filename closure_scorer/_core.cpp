@@ -396,7 +396,8 @@ int gauge_build(Gauge *g, int form, const int *layer_h, int n_layers, const doub
             return 0;
         }
         // 補間段は(affine20)の先頭(prefix)だけを受け、残りを恒等の尾部で補う。
-        // 供給された成分だけを上書きするので、既存20段の値と演算順序は変わらない。
+        // 供給された成分だけを上書きする。(affine20)では全成分を上書きするので、
+        // 従来の値と演算順序は変わらない。
         for (int i = 0; i < 4; ++i) {
             for (int j = 0; j < 4; ++j) {
                 g->A[i][j] = i == j ? 1.0 : 0.0;
@@ -1067,3 +1068,4 @@ PyMODINIT_FUNC PyInit__core(void) {
     }
     return module;
 }
+
