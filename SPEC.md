@@ -1,18 +1,20 @@
-# 仕様書: (C++)ゲージコアパッケージ(nichika-scorer) v0.6
+# 仕様書: (C++)ゲージコアパッケージ(nichika-scorer) v0.7
 
 2026-12-04作成。本repoの(SPEC.md)が実装仕様の正本であり、採決が起きるたびに第9節を書き換えて版を上げる。設計判断の経緯の恒久記録は(npu-paradigm)知識側が保持する(本repoにはその(v0.3)として初めて置かれ、以後の改版は本書が正本)。本書は単独で完結する。
 
 ## 0. 引き継ぎ文脈
 
 - 親プロジェクトは(nichika)(https://github.com/sh-sunfaded/nichika)。閉包テスト(M1)の実装系で、四元数の合成回帰・作用回帰の被験体に、仮説族ゲージ(kappa)の山登りで一貫性を測る。プロトコルは(repo)の(FREEZE.md)にブロック1〜6で封印済み。
-- 2026-12-04の採決で以下を確定済み。
+- 2026-12-04〜05の採決で以下を確定済み。
   - 決定7(高速化第一弾)=案A+B。案A=早期棄却(部分スコアが現在値を超えた時点で残り掃引角の計算を打ち切り棄却。決定不変=最大値は部分値以上・罰項は非負。プロトタイプで3条件完全一致・約3.9倍)。案B=部品並列((scripts/drive_m1g.py)に(--jobs))。実装は(M1-g)本測定の結果受け取り後、黄金検収を通してからpush。
   - 決定8=案E((numpy)化)は浮動小数の和の順序が変わり(bit)非同一となるため、(M2)の受理率ベンチ設計時に採決課題として審議。
-  - 決定9=(C++)は別途(pip)パッケージで責任分離。(1) nichika本体は純標準ライブラリ堅持(凍結と再現の検収チェーンは(python)正本だけで閉じる)。(2) (C++)スカラ実装((bit)同一型: 演算順序保存+(FMA)合同禁止)は独立パッケージとし、正本(python)との黄金検収(同一乱数種で数値一致)をパッケージ側の責任で保証。(3) nichikaは任意利用(あれば速く、なければ正本で走る)。(M2)採決課題では案Eとこの(C++)パッケージ案を並べて審議。
-  - 決定10(2026-12-04)=層分離構成とハーネス道具化。パッケージは(L0)代数コア・(L1)ゲージ評価エンジン・(L2)nichikaアダプタの3層で構成し、黄金検収ハーネスも道具化して同梱する(詳細と防壁は第2節)。repoは公開で作成済み(本repoがそれ)。
+  - 決定9=(C++)は別途(pip)パッケージで責任分離。(1) nichika本体は純標準ライブラリ堅持(凍結と再現の検収チェーンは(python)正本だけで閉じる)。(2) (C++)スカラ実装((bit)同一型: 演算順序保存+(FMA)合同禁止)は独立パッケージとし、正本(python)との黄金検収(同一乱数種で数値一致)をパッケージ側の責任で保証。(3) nichikaは任意利用(あれば速く、なければ正本で走る)。(M2)採決課題では案Eとこの(C++)パッケージ案を並べて審議。(決定21で(1)と(3)は更新済み)。
+  - 決定10(2026-12-04)=層分離構成とハーネス道具化。パッケージは(L0)代数コア・(L1)ゲージ評価エンジン・(L2)nichikaアダプタの3層で構成し、黄金検収ハーネスも道具化して同梱する(詳細と防壁は第2節)。repoは作成済み(本repoがそれ)。
   - 決定11(2026-12-04)=命名。パッケージ名は(nichika-scorer)(repo名・(pip)名。import名は(nichika_scorer)、拡張は(nichika_scorer._core))。仮称(kagami)・hisame・(sumire)は廃案(詳細は第9節)。
+  - 決定20(2026-12-05)=(nichika)への採用と統合を確定。(rungs.high_optimize)の(scorer=None)を縫い目とし、切り替えは引数のみ、既定は(python)正本。実装は(81836bf)で完了し、(7af3862)で完了報告を追記。
+  - 決定21(2026-12-05)=(nichika)は(nichika-scorer)を前提依存とする(3aa449e)。決定20の任意導入から無条件(import)と(pyproject.toml)の依存宣言へ変更し、純標準ライブラリだけでの(clone)即実行保証は破棄。(python)正本は照合の正本として残す。
 - プロファイリング実測(hidden192の焼きなまし100反復を(cProfile)): 時間の84%が(kappa)適用。1反復=4800対x両側の9600評価で四元数積(qmul)が3100万回/100反復を支配。受理率は約3%で、97%の提案が全額計算のまま棄却されている。この84%を(C++)に移すのが本計画。
-- 現在の進行: (M1-g)本測定を実機(devhost)で実行中。結果の(m1g-report.json)受け取り後に案A+Bを実装し、その後(M2)設計時に本パッケージの公開・統合を採決する。本仕様書はその採決材料でもある。
+- 現在の状態: (T1)〜(T9)は完了し、版(0.1.0)を(PyPI)へ公開済み。(nichika)への統合も実装・検収済みで、決定21により前提依存へ移行した。(M1-h)では旧8段に(scorer)経路を使い、補間3段は(python)正本で評価した。本仕様書は(v0.7)へ同期済み。
 
 ## 1. 目的と非目標
 
@@ -23,10 +25,10 @@
 
 非目標(やらないこと):
 
-- nichika本体の書き換えはしない。統合は任意利用の薄い縫い目のみ(第8節)。nichikaの凍結検収チェーン(clone即実行・純標準ライブラリ)は現状のまま維持する。
+- (nichika)本体の数値意味論を書き換えない。統合は薄い縫い目のみ(第8節)。決定21で(nichika-scorer)は前提依存となり、純標準ライブラリだけでの(clone)即実行保証は破棄済み。(python)正本は照合の正本として残す。
 - 提案乱数の(Mersenne Twister)や(random.gauss)の(C++)再実装はしない(第2節で理由を述べる)。
 - (numpy)化はしない(決定8で(M2)時に別途審議)。
-- 測定本体(measure_full)や被験体学習の高速化は第一スコープ外とする(測定は段ごとに1回で、焼きなましの800反復と桁違いに軽い。見込みは第9節の3に記す)。
+- 測定本体(measure_full)や被験体学習の高速化は第一スコープ外とする(測定は段ごとに1回で、焼きなましの800反復と桁違いに軽い。見込みは第9節の2に記す)。
 
 ## 2. 責任境界とAPI設計
 
@@ -103,7 +105,7 @@ score, cons_max, ratio_min = scorer.decide(params, best)
 - 定数((measure.py)・(verdict.py)・(rungs.py)から): (EPS=1e-9)、(DEFAULT_THETAS=(0.05, 0.1, 0.2, 0.4))、(NONTRIVIAL_RATIO_FLOOR=0.05)、(E=(1,0,0,0))、(SIGMA_FLOOR=0.01)・(SIGMA_HALFLIFE=100.0)(歩幅。駆動は(python)側だが黄金検収で必要)。
 - 段の意味論((rungs.py)): 段名は(affine20)・(hidden24)・(hidden48)・(hidden96)・(hidden192)・(hidden384)・(hidden96x2)・(hidden192x2)。(x2)付きは2層で各層の幅は総パラメータの24分の1、それ以外は12分の1。隠れ(unit)は(w,c,v)の3x4成分=12個。(identity_params)は(ReLU)対2(unit)+零で、2層段は各層が同じ並び。
 
-早期棄却(案A)の正確な意味: スコア評価中、掃引角を1つ処理するごとに(cons_max)の暫定値は単調非減少、(ratio_min)の暫定値は単調非増加である。したがって(1) 暫定の(cons_max + lam*penalty)が(best)以上になった時点で残りの掃引角を打ち切っても受理判定は変わらない、(2) 暫定の(ratio_min)が下限を割った時点で打ち切ってもガード判定は変わらない。罰項は提案で確定する定数なので打ち切り条件に先に組み込める。この2つを(C++)スコア評価の内部ループに組み込む。案Aの(python)実装(決定7で本測定結果受け取り後にpush予定)と意味論を厳密に揃える。
+早期棄却(案A)の正確な意味: スコア評価中、掃引角を1つ処理するごとに(cons_max)の暫定値は単調非減少、(ratio_min)の暫定値は単調非増加である。したがって(1) 暫定の(cons_max + lam*penalty)が(best)以上になった時点で残りの掃引角を打ち切っても受理判定は変わらない、(2) 暫定の(ratio_min)が下限を割った時点で打ち切ってもガード判定は変わらない。罰項は提案で確定する定数なので打ち切り条件に先に組み込める。この2つを(C++)スコア評価の内部ループに組み込む。案Aの(python)実装は(nichika)の(31fd090)で実装済みで、本パッケージの(decide)と意味論を厳密に揃えている。
 
 ## 5. パッケージ構成と環境
 
@@ -116,7 +118,7 @@ nichika-scorer/            # repo名
   nichika_scorer/
     __init__.py             # 公開面((GaugeScorer)(high_optimize_fast)と(L0)(L1)の素の関数)
     layers.py               # (L1)層の宣言データ(3様式の定義と(nichika)の8段の初期値セット)
-    _core.c                 # (L0)(L1)の(C++)本体(拡張の実体。(cpp)拡張でも可)
+    _core.cpp               # (L0)(L1)の(C++)本体(拡張の実体)
     nichika_adapter.py      # (L2)キャッシュ受け取り・score閉包・プロトコル定数のピン留め
     driver.py               # (L2)(high_optimize_fast)((python)側の提案ループ)
     harness.py              # 黄金検収ハーネス(照合対象と黄金値の組を登録して走らせる)
@@ -127,7 +129,7 @@ nichika-scorer/            # repo名
   MANIFEST.in               # (sdist)の同梱物の追加分(SPEC.md・tests・scripts)
 ```
 
-- 構成の理由: (L0)(L1)は拡張1ファイル(_core.c)に集約する((bit)同一の照合対象を小さく保つ)。層宣言(layers.py)と(C++)本体を分けるのは「データで構成を差し替え、順序は固定」という(L1)の契約をファイルでも示すため。(L2)を(nichika_adapter)と(driver)に分けるのは、乱数と制御が(python)に留まるという責任境界をファイルでも示すため。ハーネス(harness.py)は道具として切り出し、(M2)や(measure_full)化の際にも同じ道具を使う。
+- 構成の理由: (L0)(L1)は拡張1ファイル(_core.cpp)に集約する((bit)同一の照合対象を小さく保つ)。層宣言(layers.py)と(C++)本体を分けるのは「データで構成を差し替え、順序は固定」という(L1)の契約をファイルでも示すため。(L2)を(nichika_adapter)と(driver)に分けるのは、乱数と制御が(python)に留まるという責任境界をファイルでも示すため。ハーネス(harness.py)は道具として切り出し、(M2)や(measure_full)化の際にも同じ道具を使う。
 - (numpy)は依存にしない。キャッシュの受け渡しは(array)モジュールと(bytes)で足りる。
 - 環境と進め方: 実装・検収の実行は(1) 実機(devhost、(NixOS)、8コア(Ryzen AI 7 350))または(2) (CI)(GitHub Actions。ubuntu-latest、コンパイラあり)で行う。制作は(vibe CLI)を実機で使って進める(2026-12-04指示)。(bit)同一の実証は(devhost)か(CI)の黄金試験が担う。(devhost)では(venv)内でのローカルビルド(pip install -e .)で足りる。配布は決定18で決まった(第9節)。(sdist)のみで、導入側の機械でビルドする。
 - (CI)の割り切り: 通常の(push)ごとのテストは縮小プロトコル(掃引角2・標本5x4・反復50)の黄金試験に限り、予備実測と同じフルプロトコル(反復800)は(workflow_dispatch)の手動実行にする(フルは(python)正本側だけで10分超の見込み)。
@@ -140,14 +142,14 @@ nichika-scorer/            # repo名
 ### T1 足場と四元数コア((L0))
 
 - 狙い: (repo)足場と、(bit)同一の四元数演算の土台を作る。
-- 対象: (pyproject.toml)・(setup.py)・(nichika_scorer/_core.c)・(nichika_scorer/__init__.py)・(tests/test_quat_golden.py)・(ci.yml)。
+- 対象: (pyproject.toml)・(setup.py)・(nichika_scorer/_core.cpp)・(nichika_scorer/__init__.py)・(tests/test_quat_golden.py)・(ci.yml)。
 - 変更: (setuptools)の(C)拡張1本。コンパイル旗は(-O2 -ffp-contract=off)。(qmul)・(qconj)・(qnorm)・(qinv)・(qdist)・(normalize)・(qmean)を正本どおりに実装し、(python)面には(nichika_scorer.qmul(a,b))のような素の関数として出す。
 - 証明テスト: 乱数4組(種固定)100件で(nichika.quat)と(struct.pack)の(byte)列まで完全一致。恒等・零ノルム((ValueError)の昇格)・(-0.0)の素通しを検査。
 
 ### T2 ゲージ写像(kappa)の適用((L1))
 
 - 狙い: 8段全部の(kappa)適用を(bit)同一に実装する。
-- 対象: (nichika_scorer/layers.py)・(nichika_scorer/_core.c)・(tests/test_kappa_golden.py)。
+- 対象: (nichika_scorer/layers.py)・(nichika_scorer/_core.cpp)・(tests/test_kappa_golden.py)。
 - 変更: (affine20)・単隠れ・2層の3様式の宣言データ(layers.py)と評価部を実装する((nichika_scorer.kappa_eval(spec, params, u))。段名での呼び出しは(nichika)の8段の初期値セット経由)。
 - 証明テスト: 全8段×{恒等パラメータ、乱数パラメータ}×乱数u 100件で(nichika.rungs.make_kappa)と完全一致。恒等パラメータは出力が入力と完全一致((ReLU)対の正確性)。2層段は層の順序(層1→層2)を、(x2)でない段は1層を検査。
 - 訂正((T2)実装時・2026-12-04): 恒等パラメータの出力は各層が(normalize)を挟むため、1層段は(normalize(u))、2層段は(normalize(normalize(u)))に一致する(「入力と完全一致」はこの正規化の分だけ厳密には成り立たない)。検査は層の数に合わせ、正本との一致を同時に要求する。
@@ -155,21 +157,21 @@ nichika-scorer/            # repo名
 ### T3 スコア部品(一貫性・較正比・中央値)((L0)(L1))
 
 - 狙い: スコアの材料を(bit)同一に実装する。
-- 対象: (nichika_scorer/_core.c)・(tests/test_score_parts_golden.py)。
+- 対象: (nichika_scorer/_core.cpp)・(tests/test_score_parts_golden.py)。
 - 変更: (_consistency_of)・(_nontriv_ratio)相当と(中央値)((a+b)/2の意味論)を(内部関数)として実装。
 - 証明テスト: (nichika.capacity)の2関数と、偶数個・奇数個・同一値を含む中央値で完全一致。較正比の分母(2.0*sin(theta/4.0)+EPS)は掃引角ごとに1回だけ計算して同一bitを再利用できることを検査(値は毎回同一になるため順序の影響を受けない)。
 
 ### T4 スコア評価器とキャッシュの取り込み((L2))
 
 - 狙い: 第2節の(GaugeScorer)を完成させる(早期棄却はまだ入れない)。
-- 対象: (nichika_scorer/_core.c)・(nichika_scorer/nichika_adapter.py)・(nichika_scorer/__init__.py)・(tests/test_scorer_golden.py)。
+- 対象: (nichika_scorer/_core.cpp)・(nichika_scorer/nichika_adapter.py)・(nichika_scorer/__init__.py)・(tests/test_scorer_golden.py)。
 - 変更: キャッシュ(plainな(dict))の取り込みと平坦化、(score(params))(罰項・ガード・(ValueError)の昇格を含む)。実装時点では決定12前の署名(score(params, best=None))で作り、(T5)の採決で(score)と(decide)に分離した。
 - 証明テスト: 縮小キャッシュ(掃引角2・標本5x4)で(nichika.rungs)の(score)閉包と、乱数提案200件×全8段×(λ)0/0.01/0.1で(score・cons_max・ratio_min)が完全一致。ゼロノルム提案のスキップ意味論も一致。
 
 ### T5 早期棄却(案A)((L1)の内部ループ)
 
 - 狙い: 高速化第一弾の意味論を(C++)内部ループへ組み込む。
-- 対象: (nichika_scorer/_core.c)・(tests/test_early_reject.py)。
+- 対象: (nichika_scorer/_core.cpp)・(tests/test_early_reject.py)。
 - 変更: 掃引角1件ごとの打ち切り判定(第4節の2条件)。決定12により、打ち切りは(decide(params, best))の入口に分離し、(score(params))は常に完全な3値を返す。
 - 証明テスト: (decide)の受理判定が(score)からの判定と完全一致することを200提案で検査(決定不変の直接実証)。打ち切りが実際に起きる提案(高いスコア)を含め、打ち切った提案の(score)が(best)以上であること、(score)が打ち切らないこと、(decide)の打ち切り回数が観測できることを検査する。
 
@@ -207,18 +209,19 @@ nichika-scorer/            # repo名
 4. 実測黄金(T7の延長): (M1-g)本測定の部品(JSON)1個を高速側で再実行し、既存の部品(JSON)と完全一致すること(黄金値が増えるたびに再確認する価値がある)。
 5. 性能(T8): 10倍以上。
 6. 文言検査(kensa): repoの文言規約(第5節)を通す。
-7. nichika側は一切変更しない(統合は第8節の採決後)。
+7. (nichika)側の凍結ファイルを無断で変更しない。統合済みの縫い目を変える場合は、凍結ブロック1の(SHA-256)更新と等価試験を伴う。
 
-検収の帰属: 1〜3はパッケージ側の責任(決定9)。nichikaの(FREEZE.md)や凍結(SHA-256)は本計画のどの段階でも触れない。クロスプラットフォームの(bit)同一は保証しない(第3節)。黄金試験は実行機械ごとに行う(初回は(devhost)、(CI)は(ubuntu)の縮小プロトコルのみ)。
+検収の帰属: 1〜3はパッケージ側の責任(決定9)。(nichika)の(FREEZE.md)や凍結(SHA-256)を無断で変えない。統合済みの縫い目に関する更新は第8節のとおり、該当ブロックの更新と検収を伴う。クロスプラットフォームの(bit)同一は保証しない(第3節)。黄金試験は実行機械ごとに行う(初回は(devhost)、(CI)は(ubuntu)の縮小プロトコルのみ)。
 
-## 8. nichikaへの統合(採決待ちの設計)
+## 8. nichikaへの統合(実装済み)
 
-決定9は(nichika)の任意利用を許しているが、統合の着手時期は(M2)の採決課題(案Eとの並列審議)に含まれる。ここには縫い目の設計だけを置く。
+決定20で採用と統合が確定し、(TASK-SCORER.md)の実装が完了している。実装コミットは(81836bf)、完了報告は(7af3862)。現在の縫い目は次のとおり。
 
-- 縫い目の形: (rungs.high_optimize)にオプション引数(scorer=None)を1つ増やし、(None)なら現行の(python)閉包、渡されればその(scorer)へ評価を委ねる。あるいは(nichika_scorer.high_optimize_fast)を外から差し込める薄い検出点だけを置く。いずれにせよ(nichika)本体のファイルを1行でも変えれば凍結ブロック1の(SHA-256)更新とテスト追加が発生する(ブロック6のプロトコル自体は変わらない)。
-- 導入の作法: (import)は(try/except ImportError)で任意((nichika_scorer)が無ければ現行のままで動く)。切り替えは環境変数か引数で明示し、既定は(python)正本。
-- nichika側の追加テスト: (nichika_scorer)がある場合のみ走る等価試験(縮小プロトコルで現行と完全一致)と、無い場合の(skippable)試験。テスト数が増えても既存122本の意味は変わらない。
-- 統合までの運用: 統合前でも(nichika_scorer)単体で(T7)の黄金検収は完結する。本測定の再実行(第7節の4)は(nichika_scorer)の駆動を直接使えば(nichika)を触らずに検証できる。
+- 縫い目の形: (rungs.high_optimize)のオプション引数(scorer=None)。(None)なら(python)閉包、渡されればその(scorer)へ評価を委ねる。駆動側の(--scorer)は部品(JSON)へ(scoring_path)を記録する。
+- 導入の作法: 決定21により(nichika)は(nichika-scorer)を前提依存とする(3aa449e)。(pyproject.toml)に依存を宣言し、(import)は無条件。切り替えは引数のみで、既定は(python)正本。
+- 等価試験: 統合時点の(tests/test_scorer_seam.py)は全8段x(λ)0/0.01/0.1の24条件で完全一致を確認した。縫い目を変える場合は、同じ等価性と黄金検収を再確認する。
+- 使用実績: (M1-h)本測定では旧8段に(scorer)経路を使った。補間3段は評価器が未対応のため(python)正本で評価し、使用経路は(scoring_path)に記録した。
+- 凍結との関係: 統合時に凍結ブロック1の(SHA-256)を(rungs.py)と(m1g.py)へ更新済み。以降の変更も、該当する凍結(SHA-256)の更新とテスト追加をセットで行う。
 
 ## 9. 採決状況
 
@@ -226,27 +229,31 @@ nichika-scorer/            # repo名
 
 - 決定10: 層分離構成((L0)代数コア・(L1)ゲージ評価エンジン・(L2)nichikaアダプタ)と黄金検収ハーネスの道具化。汎用化の範囲はハーネスまで(防壁と再利用の当ては第2節)。
 - 決定12(2026-12-04・(T5)実装時): (score)と(decide)の分離。公開の(score(params))は常に完全な3値を返し(早期棄却をしない)、黄金検収の照合対象は(best)の有無で条件付けしない。打ち切りは(decide(params, best))に分離し、駆動はそちらを使う。棄却提案の暫定値は駆動の出力に現れず、受理提案は必ず全額計算なので(T6)の意味論に影響しない。打ち切り条件は第4節の2条件を字面どおり(順序も含めて)実装する。
-- 決定11: パッケージ名は(nichika-scorer)。責任の住所(nichika正本との黄金検収)と引き受ける機能(スコア評価)を名前が言う。repo名=(nichika-scorer)、import名=(nichika_scorer)、拡張=(nichika_scorer._core)。仮称(kagami)(鏡)、hisame、(sumire)は廃案。(PyPI)名の空きは公開採決時に確認する。
-- 決定18(2026-12-05): (pip)配布の採決。(PyPI)へ公開する。配布名(nichika-scorer)、版は(0.1.0)から、配布物は(sdist)のみ(未決1・2を解決)。(bit)同一が機械毎であるため、(wheel)の事前ビルドはしない。導入側の機械でビルドして黄金試験を走らせる。(README)に機械差の注意を明記する。公開経路は(publish.yml)(タグ(v*)の(push)で発火し、(sdist)のビルド、配布物からの黄金試験、(twine check)、(Trusted Publishing)を1本で回す)。初回は(PyPI)側の(pending publisher)登録(owner=(sh-sunfaded)、repo=(nichika-scorer)、workflow=(publish.yml)、environment=(pypi))と配布名の空き確認が前提(実機で行う)。採決番号の決定13〜17は親プロジェクト側の採決で、本repoの対象外である。
+- 決定11: パッケージ名は(nichika-scorer)。責任の住所(nichika正本との黄金検収)と引き受ける機能(スコア評価)を名前が言う。repo名=(nichika-scorer)、import名=(nichika_scorer)、拡張=(nichika_scorer._core)。仮称(kagami)(鏡)、hisame、(sumire)は廃案。(PyPI)名の空きは公開時に確認済み。
+- 決定18(2026-12-05): (pip)配布の採決。(PyPI)へ公開する。配布名(nichika-scorer)、版は(0.1.0)から、配布物は(sdist)のみ(未決1・2を解決)。(bit)同一が機械毎であるため、(wheel)の事前ビルドはしない。導入側の機械でビルドして黄金試験を走らせる。(README)に機械差の注意を明記する。公開経路は(publish.yml)(タグ(v*)の(push)で発火し、(sdist)のビルド、配布物からの黄金試験、(twine check)、(Trusted Publishing)を1本で回す)。初回は(PyPI)側の(pending publisher)登録(owner=(sh-sunfaded)、repo=(nichika-scorer)、workflow=(publish.yml)、environment=(pypi))と配布名の空き確認は実機で実施済み。採決番号の決定13〜17は親プロジェクト側の採決で、本repoの対象外である。
 - 決定19(2026-12-05): (golden_preflight.py)の(sys.path)操作の採決。本(repo)の根の挿入を先頭(insert(0))から末尾(append)へ変え、(pip)導入済みの(nichika_scorer)を本(repo)根の未ビルドパッケージが覆い隠すのを防ぐ((publish)の(sdist)検収でpublish #2が落ちた原因)。正本(nichika)側の挿入は先頭のまま不変。未導入・編集可能導入では挙動は変わらない。
-- repoは公開で作成済み(本repo)。
-- 制作は(vibe CLI)を実機で使って(T1)から取り組む(2026-12-04指示)。
+- 決定20(2026-12-05): (nichika)への採用と統合を確定。縫目は(scorer=None)、切り替えは引数のみ、既定は(python)正本。実装(81836bf)と完了報告(7af3862)は済み。
+- 統合状況: 等価試験は全8段x(λ)3の24条件で完全一致。(M1-g)部品の再実行も値が全キー一致。(M1-h)では旧8段に(scorer)経路を使い、補間3段は(python)正本。
+- 決定21(2026-12-05): (nichika)は(nichika-scorer)を前提依存とする(3aa449e)。任意導入から無条件(import)・依存宣言へ変え、純標準ライブラリだけでの(clone)即実行保証は破棄。(python)正本と既定の評価経路は不変。
+- 制作実績: (vibe CLI)を実機で使い、(T1)〜(T9)を完了(2026-12-04〜05)。
 
 未決(採決待ち):
 
-1. 統合・着手後の残課題: (M2)の受理率ベンチ設計時に案E((numpy)化)と並べて審議(決定8・9のとおり)。前倒しの価値は(M2)の反復規模次第。
-2. 提案乱数ループの将来的な(C++)移設: 現計画では(python)に留める(第2節)が、(M2)でさらに速度が要る場合の次の一手として棚上げる。移設する場合は(CPython)の(random)意味論の正本化が前提。
-3. 測定本体(measure_full)の(C++)化: 第一スコープ外(第1節)だが、(M2)で測定回数が増えるなら同じ手法で移せる。契約は本書のまま使える。
+1. 提案乱数ループの将来的な(C++)移設: 現計画では(python)に留める(第2節)が、さらに速度が要る場合の次の一手として棚上げる。移設する場合は(CPython)の(random)意味論の正本化が前提。
+2. 測定本体(measure_full)の(C++)化: 第一スコープ外(第1節)だが、測定回数が増えるなら同じ手法で移せる。契約は本書のまま使える。
+3. 案E((numpy)化)の再審議の要否: 決定20で高速化の主力が(C++)に定まったため、必要かだけを改めて採決する。
 
-## 10. 実装を始める前のメモ(実装者へ)
+## 10. 引き継ぎメモ
 
 - 読むもの(この順で): (1) 本書、(2) (nichika)のrepo(クローンして(FREEZE.md)ブロック1〜6と(nichika/rungs.py)・(quat.py)・(capacity.py)・(measure.py)を開く)。設計判断の経緯の正本は(npu-paradigm)知識側にあるが、実装に必要な材料は本書と(nichika)repoで足りる。
-- (repo)の状態: 仕様書作成時点の(nichika)の(tip)は(ff942a1)。案A+Bの実装(push後は(tip)が変わる)を先に通す予定なので、着手前に(commits)を確認すること。案Aの(python)実装と本パッケージの早期棄却は意味論を厳密に揃える(第4節)。
-- 黄金値は(T7)に埋めたものが正本。(M1-g)本測定の結果報告がこの後に入るが、それはパッケージ検収の黄金値を増やす材料であり、(T7)の黄金値を置き換えるものではない。
-- 実行環境: 実装・検収は実機(devhost)または(CI)。作業の進め方は(T1)から順に、コミット毎にテストが通る状態を保つ。(devhost)側の手順書は本repoの(README)に追記していく。
-- この仕様書自体の更新規則: 採決が済むごとに第9節の該当項目を決定へ書き換え、版番号を上げる(現在(v0.6))。実装中に第4節の仕様と(nichika)のrepoの正本が食い違った場合は(nichika)が常に正本であり、本書を訂正する。
+- (repo)の状態: 黄金検収の正本は(ci.yml)と(publish.yml)の(NICHIKA_REV)=(5788b63b553d0ffa7d24a6f26d8628ea13e63f8f)に固定。(nichika)側の統合は(81836bf)、前提依存化は(3aa449e)。本パッケージの公開版は(0.1.0)。
+- 黄金値は(T7)に埋めたものが正本。(M1-g)や(M1-h)の実測部品は追加の照合材料であり、(T7)の黄金値を置き換えるものではない。
+- 実行環境: 実装・検収は実機(devhost)または(CI)。変更時は関連する黄金試験と文言検査を走らせ、コミット毎にテストが通る状態を保つ。実機の手順は本repoの(README)に置く。
+- この仕様書自体の更新規則: 採決が済むごとに第9節の該当項目を決定へ書き換え、版番号を上げる(現在(v0.7))。実装中に第4節の仕様と(nichika)のrepoの正本が食い違った場合は(nichika)が常に正本であり、本書を訂正する。
 
 ## 更新履歴
+
+- 2026-12-27 (v0.7): 2026-12-05の決定20・21と統合実績をrepoの正本へ同期した。(nichika)への統合は(81836bf)で実装済みで、決定21により前提依存へ移行した(3aa449e)。(M1-h)では旧8段が(scorer)経路、補間3段は(python)正本。第0・1・4・5・7・8・9・10節の現状記述を更新し、(repo)の公開状況の旧記載を削除。数値の中身・黄金値・(bit)同一契約・公開版(0.1.0)は不変。
 
 - 2026-12-05 (v0.6): 決定19((golden_preflight.py)の(sys.path)根挿入を末尾へ)を反映した。publish #2の(sdist)検収落ち(未ビルドの(repo)根パッケージが導入済みパッケージを覆い隠した(import)失敗)を、(sys.path)の挿入位置で防ぐ。正本(nichika)側の挿入は不変。数値の中身・黄金値・(bit)同一契約は(v0.5)から不変。
 
